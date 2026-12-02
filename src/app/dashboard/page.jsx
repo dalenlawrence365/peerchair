@@ -85,12 +85,16 @@ export default function DashboardPage() {
       {/* CFO audience breakdown — total, then split LA (in-market) vs out-of-market.
           Fixed left-to-right order (not sorted by size like the row above): total
           always leads, then the two mutually-exclusive slices that add up to it. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 24 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 24 }}>
         <StatTile label="Total CFO audience" value={(a.cfo || 0).toLocaleString()} color="#d97706" href="/linkedin-connections?role=cfo"
           pct={pctOf(a.cfo, a.reachable)} delta={(a.wk || {}).cfo} />
         <StatTile label="LA CFO audience" value={(a.cfo_la || 0).toLocaleString()} color="#15803d" href="/linkedin-connections?role=cfo"
           pct={pctOf(a.cfo_la, a.cfo)} delta={(a.wk || {}).cfo_la} />
-        <StatTile label="CFO audience · out of market" value={(a.cfo_out_of_market || 0).toLocaleString()} color="#b91c1c" href="/segment/out_of_market"
+        <StatTile label="OC CFO audience" value={(a.cfo_oc || 0).toLocaleString()} color="#c2680c" href="/linkedin-connections?role=cfo"
+          pct={pctOf(a.cfo_oc, a.cfo)} delta={(a.wk || {}).cfo_oc} />
+        <StatTile label="Ventura CFO audience" value={(a.cfo_ventura || 0).toLocaleString()} color="#2563eb" href="/linkedin-connections?role=cfo"
+          pct={pctOf(a.cfo_ventura, a.cfo)} delta={(a.wk || {}).cfo_ventura} />
+        <StatTile label="CFO audience · out of market" value={(a.cfo_out_of_market || 0).toLocaleString()} color="#b91c1c"
           pct={pctOf(a.cfo_out_of_market, a.cfo)} delta={(a.wk || {}).cfo_out_of_market} />
       </div>
 

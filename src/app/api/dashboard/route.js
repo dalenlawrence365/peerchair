@@ -218,48 +218,45 @@ export async function GET() {
     const { data: recent } = await excludeArchived(sb.from("person_action_tags")
       .select("person_id").eq("action_type", "connection_accepted").gte("effective_date", since), "person_id")
     const recentIds = [...new Set((recent || []).map(function(r){ return r.person_id }))]
-    // CFO audience out-of-market: connected CFOs carrying the out_of_market status tag.
-    // Pulled up ahead of the weekly split below, which needs the same id set to
-    // divide this week's new CFOs into LA vs out-of-market.
-    const { data: oomRows } = await excludeArchived(sb.from("person_status_tags")
-      .select("person_id").eq("tag", "out_of_market").is("removed_at", null), "person_id")
-    const oomIds = [...new Set((oomRows || []).map(function(r){ return r.person_id }))]
-    const oomSet = new Set(oomIds)
-    let cfoOutOfMarket = 0
-    if (oomIds.length) {
-      const { count: oomCfo } = await excludeArchived(sb.from("people").select("id", { count: "exact", head: true })
-        .in("id", oomIds).eq("linkedin_connected", true).contains("roles", ["cfo"]))
-      cfoOutOfMarket = oomCfo || 0
-    }
-    let wkProvisor = 0, wkCfo = 0, wkSponsor = 0, wkCfoLa = 0, wkCfoOutOfMarket = 0
+    // CFO audience market split — reads the derived `market` field (county for
+    // SoCal, standardized label otherwise), NOT the legacy out_of_market tag.
+    // Targets are LA + OC; Ventura is tracked as its own tile; out-of-market =
+    // everything not LA/OC/Ventura (includes Unknown and out-of-area labels).
+    // See geo-market-system-spec.
+    const cfoMkt = function(){ return excludeArchived(sb.from("people").select("id", { count: "exact", head: true }).eq("linkedin_connected", true).contains("roles", ["cfo"])) }
+    const [laC, ocC, venC] = await Promise.all([
+      cfoMkt().eq("market", "los_angeles"),
+      cfoMkt().eq("market", "orange_county"),
+      cfoMkt().eq("market", "ventura"),
+    ])
+    const cfoLa = laC.count || 0
+    const cfoOc = ocC.count || 0
+    const cfoVentura = venC.count || 0
+    const cfoOutOfMarket = (cfo.count || 0) - cfoLa - cfoOc - cfoVentura
+    let wkProvisor = 0, wkCfo = 0, wkSponsor = 0, wkCfoLa = 0, wkCfoOc = 0, wkCfoVentura = 0, wkCfoOutOfMarket = 0
     if (recentIds.length) {
-      // Need the actual ids (not just a count) for CFOs, so this week's growth
-      // can be split LA vs out-of-market the same way the totals above are.
+      // Pull each recent CFO's market so this week's growth splits the same way.
       const [pw, cfoRows, sw] = await Promise.all([
         excludeArchived(sb.from("people").select("id", { count: "exact", head: true }).in("id", recentIds).eq("provisors_member", true)),
-        excludeArchived(sb.from("people").select("id").in("id", recentIds).contains("roles", ["cfo"])),
+        excludeArchived(sb.from("people").select("id, market").in("id", recentIds).contains("roles", ["cfo"])),
         excludeArchived(sb.from("people").select("id", { count: "exact", head: true }).in("id", recentIds).contains("roles", ["sponsor_contact"])),
       ])
       wkProvisor = pw.count || 0
-      const recentCfoIds = (cfoRows.data || []).map(function(r){ return r.id })
-      wkCfo = recentCfoIds.length
-      wkCfoOutOfMarket = recentCfoIds.filter(function(id){ return oomSet.has(id) }).length
-      wkCfoLa = wkCfo - wkCfoOutOfMarket
+      const recentCfos = cfoRows.data || []
+      wkCfo = recentCfos.length
+      wkCfoLa = recentCfos.filter(function(r){ return r.market === "los_angeles" }).length
+      wkCfoOc = recentCfos.filter(function(r){ return r.market === "orange_county" }).length
+      wkCfoVentura = recentCfos.filter(function(r){ return r.market === "ventura" }).length
+      wkCfoOutOfMarket = wkCfo - wkCfoLa - wkCfoOc - wkCfoVentura
       wkSponsor = sw.count || 0
     }
     const wkReachable = recentIds.length
-    // LA / in-market CFO audience = total CFO audience minus the out-of-market
-    // slice above. Both counts share the exact same base filter (linkedin_connected
-    // + role cfo), and out-of-market is computed as a further-filtered subset of
-    // that same set, so it's a guaranteed subset -- plain subtraction is exact
-    // here, no separate query needed.
-    const cfoLa = (cfo.count || 0) - cfoOutOfMarket
     return {
       reachable, relevant: reachable - (legacy || 0), provisor: prov.count || 0, cfo: cfo.count || 0, sponsor: spon.count || 0,
-      cfo_out_of_market: cfoOutOfMarket, cfo_la: cfoLa,
+      cfo_la: cfoLa, cfo_oc: cfoOc, cfo_ventura: cfoVentura, cfo_out_of_market: cfoOutOfMarket,
       wk: {
         reachable: wkReachable, relevant: wkReachable, provisor: wkProvisor, cfo: wkCfo, sponsor: wkSponsor,
-        cfo_la: wkCfoLa, cfo_out_of_market: wkCfoOutOfMarket,
+        cfo_la: wkCfoLa, cfo_oc: wkCfoOc, cfo_ventura: wkCfoVentura, cfo_out_of_market: wkCfoOutOfMarket,
       },
     }
   })()
