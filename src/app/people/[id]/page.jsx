@@ -987,7 +987,7 @@ export default function PersonProfile() {
               </TagBox>
 
               {/* ── MARKETING (event-audience tier + sponsor appeal) ── */}
-              <TagBox label="MARKETING" dot={{ color: "#c39a4e", round: false }} count={p.event_tier || "—"} hint="Event-audience designation and sponsor appeal — click to set.">
+              <TagBox label="MARKETING" dot={{ color: "#c39a4e", round: false }} count={p.event_tier || "—"} hint="Event-audience designation, sponsor appeal, and geo (market / city / poles)." grow>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
                   <div>
                     <div style={{ fontSize: 10, fontWeight: 700, color: T.textTertiary, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 }}>Designation</div>
@@ -1609,7 +1609,7 @@ function EventStatusPill({ e }) {
 
 // A bordered tag box: header with count, a tag area that stays as short as its content and only scrolls
 // once it passes ~4 rows (CSS "scroll shadows" show when there's more above/below), and an optional footer.
-function TagBox({ label, dot, count, hint, children, footer }) {
+function TagBox({ label, dot, count, hint, children, footer, grow }) {
   const kids = Array.isArray(children) ? children.filter(Boolean) : (children ? [children] : [])
   const empty = kids.length === 0 || (Array.isArray(children) && children.length === 0)
   return (
@@ -1619,7 +1619,7 @@ function TagBox({ label, dot, count, hint, children, footer }) {
         {label}
         <span style={{ fontWeight: 500, color: T.textTertiary }}>· {count}</span>
       </div>
-      <div style={{
+      <div style={grow ? { display: "block", minHeight: 24 } : {
         display: "flex", gap: 6, flexWrap: "wrap", alignContent: "flex-start", alignItems: "center",
         maxHeight: 118, overflowY: "auto", minHeight: 24, paddingRight: 2,
         background: "linear-gradient(#fff 30%, rgba(255,255,255,0)) 0 0 / 100% 28px no-repeat local, linear-gradient(rgba(255,255,255,0), #fff 70%) 0 100% / 100% 28px no-repeat local, radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.16), rgba(0,0,0,0)) 0 0 / 100% 9px no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.16), rgba(0,0,0,0)) 0 100% / 100% 9px no-repeat scroll",
