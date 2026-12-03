@@ -26,6 +26,17 @@ const LINKEDIN_CONNECTIONS_CAMPAIGNS = new Set([
 // per-campaign whitelist to maintain here.
 const OUT_OF_MARKET_WEBHOOK_MARKER = "out-of-market"
 
+// In-market campaign webhooks: ?campaign=<key> seeds the market as a FALLBACK
+// only — applied when the person's own location couldn't place them (market
+// null/Unknown) and they aren't geo_locked. Real geography always wins when
+// present, so an OC-campaign connection whose LinkedIn says Dallas still lands
+// as Dallas, not OC. See geo-market-system-spec.
+const MARKET_WEBHOOK_HINTS = {
+  "orange-county": "orange_county",
+  "los-angeles": "los_angeles",
+  "ventura": "ventura",
+}
+
 export async function OPTIONS() {
   return new Response(null, {
     status: 200,
@@ -417,6 +428,17 @@ async function handleConnected(sb, lead, tags, seedBatchTag, raw, campaignParam)
   // Mark connected on the people row and tag the acceptance.
   await sb.from("people").update({ linkedin_connected: true, last_meaningful_touch: new Date().toISOString() }).eq("id", contact.id)
   await sb.rpc("set_action_tag", { p_person_id: contact.id, p_action_type: "connection_accepted", p_set_by: "linkedhelper_webhook" })
+
+  // In-market campaign hint: fill the market from the campaign ONLY when the
+  // person's location didn't resolve (geography wins when present), and never
+  // over a manual lock.
+  const marketHint = MARKET_WEBHOOK_HINTS[campaignParam]
+  if (marketHint) {
+    const { data: cur } = await sb.from("people").select("market, geo_locked").eq("id", contact.id).maybeSingle()
+    if (cur && !cur.geo_locked && (cur.market === null || cur.market === "Unknown")) {
+      await sb.from("people").update({ market: marketHint }).eq("id", contact.id)
+    }
+  }
 
   // Out-of-market campaigns (see OUT_OF_MARKET_CAMPAIGNS above) auto-tag here —
   // no manual "mark out of market" step needed for people who only ever come
