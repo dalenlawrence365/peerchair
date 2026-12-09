@@ -60,7 +60,7 @@ ${TRACKED_GROUPS.map(g => "  • " + g).join("\n")}
 //   { duplicate:true, batch_id, status }                         (already staged)
 //   { batch_id, meetingGroup, meetingDate, summary }             (newly staged)
 // Throws on hard failures (missing key, bad model output, insert error).
-export async function parseAndStageRoster(sb, { pdf_base64, filename = null, source = "email", sourceMessageId = null } = {}) {
+export async function parseAndStageRoster(sb, { pdf_base64, filename = null, source = "email", sourceMessageId = null, meetingGroupOverride = null, meetingDateOverride = null } = {}) {
   const key = process.env.ANTHROPIC_API_KEY
   if (!key) throw new Error("ANTHROPIC_API_KEY not configured")
   if (!pdf_base64) throw new Error("pdf_base64 required")
@@ -127,6 +127,14 @@ export async function parseAndStageRoster(sb, { pdf_base64, filename = null, sou
   const meetingDate = (parsed.meetingDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.meetingDate)) ? parsed.meetingDate : null
   const people = Array.isArray(parsed.people) ? parsed.people : []
 
+  // Manual-upload overrides win over what the model read off the PDF header. The
+  // group (and sometimes the date) is exactly what an inconsistent ProVisors email
+  // layout gets wrong or omits, which then leaves the batch with no group/date and
+  // the approve step records NO meeting and NO attendance. When the uploader names
+  // them explicitly on the Meetings page, that selection is the source of truth.
+  const effGroup = (meetingGroupOverride && String(meetingGroupOverride).trim()) || meetingGroup
+  const effDate = (meetingDateOverride && /^\d{4}-\d{2}-\d{2}$/.test(meetingDateOverride)) ? meetingDateOverride : meetingDate
+
   // Not a roster -- Claude found no attendee cards on this PDF. This is the real
   // gatekeeper now (see poll-email/route.js: the cron no longer pre-guesses "is
   // this a roster" from filename/subject keywords, since that was the actual bug
@@ -134,7 +142,7 @@ export async function parseAndStageRoster(sb, { pdf_base64, filename = null, sou
   // attachment gets parsed; anything that isn't a roster just quietly produces
   // zero people and is skipped here, no batch, no alert, no noise in the review
   // queue.
-  if (people.length === 0) return { notRoster: true, meetingGroup }
+  if (people.length === 0) return { notRoster: true, meetingGroup: effGroup }
 
   // 2) Dedupe analysis — annotate each person new/existing (read-only)
   let nNew = 0, nExisting = 0
@@ -153,12 +161,27 @@ export async function parseAndStageRoster(sb, { pdf_base64, filename = null, sou
   const summary = { total: people.length, new: nNew, existing: nExisting }
 
   // 3) Stage a pending batch for review
-  const payload = { meetingGroup, meetingDate, people }
+  const payload = { meetingGroup: effGroup, meetingDate: effDate, people }
   if (sourceMessageId) payload.sourceMessageId = sourceMessageId
   const { data: batch, error } = await sb.from("provisor_import_batches").insert({
-    source, meeting_group: meetingGroup, filename, status: "pending", payload, summary,
+    source, meeting_group: effGroup, filename, status: "pending", payload, summary,
   }).select("id").single()
   if (error || !batch) throw new Error("could not stage batch: " + (error && error.message))
 
-  return { batch_id: batch.id, meetingGroup, meetingDate, summary }
+  // Save the original PDF so the roster can be re-processed or audited later —
+  // previously only the parsed extract survived and the file itself was discarded.
+  // Best effort: a storage hiccup must never fail an otherwise-good intake.
+  let file_path = null
+  try {
+    const path = `provisor-rosters/${batch.id}.pdf`
+    const bytes = Buffer.from(pdf_base64, "base64")
+    const { error: upErr } = await sb.storage.from("peerchair-files")
+      .upload(path, bytes, { contentType: "application/pdf", upsert: true })
+    if (!upErr) {
+      file_path = path
+      await sb.from("provisor_import_batches").update({ file_path }).eq("id", batch.id)
+    }
+  } catch (e) { /* non-fatal: keep the parsed batch even if the file didn't save */ }
+
+  return { batch_id: batch.id, meetingGroup: effGroup, meetingDate: effDate, summary, file_path }
 }
