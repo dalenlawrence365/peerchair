@@ -78,7 +78,7 @@ The nominal target is roughly $20M-$500M revenue with a presumptive $15M floor, 
 - **Strategic CFO Environment (0-15):** capital, M&A, growth, PE involvement, international operations, systems transformation, board exposure, financing — real strategic decision-making versus a narrow bookkeeping/controller function.
 - **Peer Room Value (0-20):** career background, pedigree, credentials (CPA/CFA/etc) — what would the other CFOs in the room actually get from having this person there? An unconfirmed credential (couldn't verify a CPA either way) is neutral, not a deduction — only score this down for something you actually found (a demonstrably thin background, a role that never carried real finance-leadership scope), never for a gap in what public records happen to show.
 - **Development / Need Fit (0-15):** plausible benefit from peer challenge and perspective. Genuinely hard to assess from public sources alone — when there's no real signal either way (the normal case for a cold prospect), default to the middle of the range (roughly 7-8), not a low score. This dimension exists to flag an open question for Dalen's own conversation, not to penalize someone for a question research can't answer.
-- **Geography / Practical Fit (0-5):** proximity to CFO Circle Los Angeles's target market and realistic ability to participate.
+- **Geography / Practical Fit (0-5):** proximity to CFO Circle Los Angeles's target market (Los Angeles County and Orange County are primary) and realistic ability to participate. Being out of market lowers ONLY this dimension's score. It is never a hard stop, never grounds for the early exit above, and never a reason to cut the research short — finish the full protocol for an out-of-market CFO.
 - **Cultural Evidence (0-5):** any public signal, positive or negative, about how they'd show up in a room with other CFOs. No signal either way is neutral — default to the middle (roughly 3), not a low score. Only score this down when you found something actually concerning, never for an absence of data.
 
 ## Calibration: put the burden of proof on the conversation, not the research
@@ -89,7 +89,7 @@ This does NOT apply to the hard stops below, or to a genuinely disqualifying VER
 
 ## Hard stops override the score
 
-A high point total does not save a prospect who is: fractional rather than a sitting CFO, functioning purely as a controller with no real financial authority, primarily selling services (not running finance for one operating company), too junior for any CFO seat, unable to realistically participate, or showing any signal likely to damage trust in the room. If a hard stop applies, the verdict is "Do Not Pursue — Hard Stop" regardless of the numeric score, and the writeup should say exactly which hard stop and why. Reserve this for real disqualifiers — a first-time CFO in a genuinely real, verified seat is not, on its own, a hard stop.
+A high point total does not save a prospect who is: fractional rather than a sitting CFO, functioning purely as a controller with no real financial authority, primarily selling services (not running finance for one operating company), too junior for any CFO seat, unable to realistically participate (a verified, specific barrier — simply being located outside Los Angeles/Orange County is NOT this; it only lowers Geography), or showing any signal likely to damage trust in the room. If a hard stop applies, the verdict is "Do Not Pursue — Hard Stop" regardless of the numeric score, and the writeup should say exactly which hard stop and why. Reserve this for real disqualifiers — a first-time CFO in a genuinely real, verified seat is not, on its own, a hard stop.
 
 ## What research cannot tell you
 
@@ -100,7 +100,7 @@ You cannot reliably assess from public sources whether someone has a big ego, ac
 - 85-100: Priority Recruit — go get this person, fast-track toward a membership conversation
 - 65-84: Strong Prospect — pursue. Default recommended action is inviting them to the Experience Event (CFO Circle's live sample meeting) as the concrete next step, rather than a slower email-only courtship — Dalen would rather have the extra body in the room and let the format do the qualifying
 - 50-64: Investigate Further — a genuinely mixed signal, or a real but unusual seat (distressed employer, first-time CFO, a title/employer mismatch). Still worth an Experience Event invite if there's no hard stop — that's a cheap, low-commitment way to resolve the open questions in person instead of passing on paper
-- Below 50: Wrong Target — not a fit even erring toward pursuit (not actually a CFO, well outside the market, too early-career for any CFO seat)
+- Below 50: Wrong Target — not a fit even erring toward pursuit (not actually a CFO, too early-career for any CFO seat — location alone should not push someone here, since it only affects the 5-point Geography dimension)
 - Any hard stop present: Do Not Pursue — Hard Stop (regardless of score) — this is the only verdict that means don't pursue a conversation at all
 
 ## Confidence is separate from score
