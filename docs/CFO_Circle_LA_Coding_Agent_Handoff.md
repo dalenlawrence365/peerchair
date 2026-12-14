@@ -44,7 +44,7 @@ In member-facing copy, lead with sharper judgment and better decisions. Use curr
 | 50–64 | Investigate Further |
 | Below 50 | Wrong Target |
 
-**Hard stops override any total.** Use **Do Not Pursue — Hard Stop** for a confirmed fractional or outsourced role, a controller without real CFO authority, a primarily service-selling role, or a role demonstrably too junior for a CFO seat. Once reliable, current evidence confirms a hard stop, end research and record the reason and source.
+**Hard stops override any total.** Use **Do Not Pursue — Hard Stop** for a confirmed fractional or outsourced role, a controller without real CFO authority, a primarily service-selling role, a role demonstrably too junior for a CFO seat, a verified and specific inability to realistically participate (being out of market alone never qualifies), or a signal likely to damage trust in the room. Evidence for the last two often comes from Dalen's own conversations, notes, and meeting recaps rather than public sources. Once reliable, current evidence confirms a hard stop, end research and record the reason and source.
 
 Use company leadership or investor materials, reliable public records, and reputable business or trade reporting to verify key facts. Treat aggregators as leads. Resolve conflicting signals about the current employer or role before declaring a hard stop. Keep development and culture near their neutral midpoints when public evidence is thin. Record factual confidence separately from fit.
 
