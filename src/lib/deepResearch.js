@@ -23,6 +23,18 @@ import { splitNarrativeAndMeta, insertParsedNote, insertRawNote } from "@/lib/re
 // reasoning work, so the quality delta should be modest, not dramatic.
 const MODEL = process.env.DEEP_RESEARCH_MODEL || "claude-sonnet-4-6"
 
+// Provider switch (2026-12-14): Dalen asked to try Perplexity for this call
+// to bring the per-research cost down. Perplexity is now the default;
+// set RESEARCH_PROVIDER=anthropic in Vercel to switch back to Claude
+// without a code change. Perplexity's old "Sonar chat completions"
+// endpoint lost support on 2026-09-27, so this uses its Agent API
+// (POST /v1/agent) with Perplexity's own Sonar model plus its web_search
+// tool. PERPLEXITY_RESEARCH_MODEL can point at any other model the Agent
+// API lists (e.g. "openai/gpt-6-luna", cheaper per token) to compare.
+const PROVIDER = (process.env.RESEARCH_PROVIDER || "perplexity").toLowerCase()
+const PERPLEXITY_MODEL = process.env.PERPLEXITY_RESEARCH_MODEL || "perplexity/sonar"
+const RESEARCH_MAX_OUTPUT_TOKENS = 16000
+
 const PROTOCOL = `# CFO Circle Prospect Research Protocol
 
 You are not summarizing a resume. Your job is to determine whether this person should occupy one of the limited seats in a CFO Circle room, and tell Dalen what to do about them. CFO Circle is a curated, confidential peer advisory group where accomplished CFOs bring current business issues to experienced peers — the quality of each person admitted affects the value of the product itself. You are simultaneously answering two questions: will this CFO get real value from the room, and will putting them in the room increase the room's value for everyone already in it.
@@ -111,8 +123,13 @@ export async function runDeepResearch(sb, id, opts = {}) {
     .eq("id", id).maybeSingle()
   if (!person) return { ok: false, status: 404, error: "person not found" }
 
-  const anthropicKey = process.env.ANTHROPIC_API_KEY
-  if (!anthropicKey) return { ok: false, status: 500, error: "AI not configured" }
+  const useAnthropic = PROVIDER === "anthropic"
+  const apiKey = useAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.PERPLEXITY_API_KEY
+  if (!apiKey) {
+    return { ok: false, status: 500, error: useAnthropic
+      ? "AI not configured (ANTHROPIC_API_KEY is missing)"
+      : "Perplexity not configured -- add PERPLEXITY_API_KEY in Vercel (Settings > Environment Variables) and redeploy" }
+  }
 
   const { data: commRowsDesc } = await sb.from("communications")
     .select("direction, channel, step_label, subject, body, occurred_at")
@@ -263,74 +280,26 @@ PART 2 — immediately after the narrative, on its own, a fenced code block star
 
 Do not write any text after the closing \`\`\` of that code block.`
 
-  const RETRYABLE_STATUSES = [429, 500, 502, 503, 529]
-  const MAX_ATTEMPTS = 3
-  const anthropicBody = JSON.stringify({
-    model: MODEL,
-    max_tokens: 16000,
-    messages: [{ role: "user", content: prompt }],
-    tools: [{
-      type: "web_search_20250305",
-      name: "web_search",
-      max_uses: maxSearches,
-      user_location: { type: "approximate", city: "Los Angeles", region: "California", country: "US" },
-    }],
-  })
+  const call = useAnthropic
+    ? await callAnthropic(apiKey, prompt, maxSearches)
+    : await callPerplexity(apiKey, prompt, maxSearches)
+  if (!call.ok) return call
+  const { raw, truncated, searchesUsed, tokenUsage, sources } = call
 
-  let aiRes
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      aiRes = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicKey },
-        body: anthropicBody,
-      })
-    } catch (e) {
-      if (attempt === MAX_ATTEMPTS) return { ok: false, status: 500, error: "AI request failed: " + (e.message || e) }
-      await new Promise(function (r) { setTimeout(r, attempt * 2000) })
-      continue
-    }
-    if (aiRes.ok) break
-    if (!RETRYABLE_STATUSES.includes(aiRes.status) || attempt === MAX_ATTEMPTS) {
-      const t = await aiRes.text().catch(() => "")
-      // Log the full body server-side -- the client only gets the first 500
-      // chars in `detail`, and until this was added, nothing surfaced the
-      // actual Anthropic error text anywhere, making a 4xx here unreadable.
-      console.error("deep-research: Anthropic error", aiRes.status, t.slice(0, 2000))
-      const overloaded = aiRes.status === 529
-      return {
-        ok: false, status: 502,
-        error: overloaded ? "Anthropic is overloaded right now (529) — this isn't a bug, it's capacity on their end. Try again in a minute." : "AI error " + aiRes.status,
-        detail: t.slice(0, 500),
-      }
-    }
-    await new Promise(function (r) { setTimeout(r, attempt * 2000) })
-  }
-  const data = await aiRes.json()
-
-  // Capture actual token usage so spend is queryable after the fact --
-  // previously only searches_used was tracked, which said nothing about
-  // real cost. Anthropic's usage object may omit cache fields entirely on
-  // some responses, hence the ?? null throughout rather than assuming 0.
-  const u = data.usage || {}
-  const tokenUsage = {
-    input_tokens: u.input_tokens ?? null,
-    output_tokens: u.output_tokens ?? null,
-    cache_creation_input_tokens: u.cache_creation_input_tokens ?? null,
-    cache_read_input_tokens: u.cache_read_input_tokens ?? null,
+  const split = splitNarrativeAndMeta(raw)
+  const meta = split.meta
+  let narrative = split.narrative
+  // Perplexity cites inline as [1], [2]... pointing at its search results
+  // rather than always writing markdown links. Append those results so
+  // the numbers in the note resolve to real URLs.
+  if (narrative && sources && sources.length) {
+    narrative += "\n\n**Search results Perplexity used**\n" + sources.map(function (r, i) {
+      const n = r.id != null ? r.id : i + 1
+      return `${n}. [${(r.title || r.url).replace(/[\[\]]/g, "")}](${r.url})`
+    }).join("\n")
   }
 
-  if (data.stop_reason === "pause_turn") {
-    return { ok: false, status: 502, error: "Research ran long and paused mid-turn — this needs a continuation call that isn't wired up yet. Try again, or ask Claude to add pause_turn continuation support." }
-  }
-
-  const textBlocks = (data.content || []).filter(function (b) { return b.type === "text" }).map(function (b) { return b.text })
-  const raw = textBlocks.join("\n\n")
-
-  const searchesUsed = (data.usage && data.usage.server_tool_use && data.usage.server_tool_use.web_search_requests) || 0
-  const { narrative, meta } = splitNarrativeAndMeta(raw)
-
-  if (data.stop_reason === "max_tokens" && !meta) {
+  if (truncated && !meta) {
     const { data: inserted, error: insErr } = await insertRawNote(sb, id, "dalen (deep research)", narrative || raw, "Response was cut off before finishing (hit the token ceiling after " + searchesUsed + " searches)", null, tokenUsage)
     if (insErr) return { ok: false, status: 500, error: "Research cut off, and saving it also failed: " + insErr.message }
     return { ok: true, note: inserted, parse_failed: true, parse_failed_reason: "cut off before finishing" }
@@ -346,4 +315,141 @@ Do not write any text after the closing \`\`\` of that code block.`
   if (insErr) return { ok: false, status: 500, error: insErr.message }
 
   return { ok: true, note: inserted, searches_used: searchesUsed }
+}
+
+const RETRYABLE_STATUSES = [429, 500, 502, 503, 529]
+const MAX_ATTEMPTS = 3
+
+async function postWithRetry(url, headers, body, label) {
+  let res
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      res = await fetch(url, { method: "POST", headers, body })
+    } catch (e) {
+      if (attempt === MAX_ATTEMPTS) return { ok: false, status: 500, error: label + " request failed: " + (e.message || e) }
+      await new Promise(function (r) { setTimeout(r, attempt * 2000) })
+      continue
+    }
+    if (res.ok) return { ok: true, res }
+    if (!RETRYABLE_STATUSES.includes(res.status) || attempt === MAX_ATTEMPTS) {
+      const t = await res.text().catch(() => "")
+      // Full body server-side; the client only gets the first 500 chars.
+      console.error("deep-research: " + label + " error", res.status, t.slice(0, 2000))
+      const overloaded = res.status === 529
+      return {
+        ok: false, status: 502,
+        error: overloaded ? label + " is overloaded right now (529) -- this isn't a bug, it's capacity on their end. Try again in a minute." : label + " error " + res.status,
+        detail: t.slice(0, 500),
+      }
+    }
+    await new Promise(function (r) { setTimeout(r, attempt * 2000) })
+  }
+  return { ok: false, status: 502, error: label + " request failed" }
+}
+
+// Claude path (RESEARCH_PROVIDER=anthropic). Unchanged behavior from before
+// the Perplexity switch.
+async function callAnthropic(apiKey, prompt, maxSearches) {
+  const body = JSON.stringify({
+    model: MODEL,
+    max_tokens: RESEARCH_MAX_OUTPUT_TOKENS,
+    messages: [{ role: "user", content: prompt }],
+    tools: [{
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: maxSearches,
+      user_location: { type: "approximate", city: "Los Angeles", region: "California", country: "US" },
+    }],
+  })
+  const r = await postWithRetry("https://api.anthropic.com/v1/messages",
+    { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": apiKey }, body, "Anthropic")
+  if (!r.ok) return r
+  const data = await r.res.json()
+
+  if (data.stop_reason === "pause_turn") {
+    return { ok: false, status: 502, error: "Research ran long and paused mid-turn -- this needs a continuation call that isn't wired up yet. Try again, or ask Claude to add pause_turn continuation support." }
+  }
+  // Anthropic's usage object may omit cache fields, hence ?? null.
+  const u = data.usage || {}
+  const raw = (data.content || []).filter(function (b) { return b.type === "text" }).map(function (b) { return b.text }).join("\n\n")
+  return {
+    ok: true,
+    raw,
+    truncated: data.stop_reason === "max_tokens",
+    searchesUsed: (u.server_tool_use && u.server_tool_use.web_search_requests) || 0,
+    tokenUsage: {
+      input_tokens: u.input_tokens ?? null,
+      output_tokens: u.output_tokens ?? null,
+      cache_creation_input_tokens: u.cache_creation_input_tokens ?? null,
+      cache_read_input_tokens: u.cache_read_input_tokens ?? null,
+    },
+    sources: null,
+  }
+}
+
+// Perplexity Agent API path (default). Docs:
+// https://docs.perplexity.ai/api-reference/agent-post
+// max_steps caps how many search/think rounds the agent can take, which is
+// the closest equivalent to Anthropic's web_search max_uses.
+async function callPerplexity(apiKey, prompt, maxSearches) {
+  const body = JSON.stringify({
+    model: PERPLEXITY_MODEL,
+    input: prompt,
+    max_steps: maxSearches,
+    max_output_tokens: RESEARCH_MAX_OUTPUT_TOKENS,
+    tools: [{
+      type: "web_search",
+      user_location: { city: "Los Angeles", region: "California", country: "US" },
+    }],
+  })
+  const r = await postWithRetry("https://api.perplexity.ai/v1/agent",
+    { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey }, body, "Perplexity")
+  if (!r.ok) return r
+  const data = await r.res.json()
+
+  if (data.status === "failed") {
+    console.error("deep-research: Perplexity run failed", JSON.stringify(data.error || {}).slice(0, 2000))
+    return { ok: false, status: 502, error: "Perplexity research failed: " + ((data.error && data.error.message) || "unknown error") }
+  }
+
+  const output = data.output || []
+  let raw = typeof data.output_text === "string" ? data.output_text : ""
+  if (!raw) {
+    raw = output.filter(function (o) { return o.type === "message" })
+      .flatMap(function (o) { return o.content || [] })
+      .filter(function (c) { return c.type === "output_text" && c.text })
+      .map(function (c) { return c.text })
+      .join("\n\n")
+  }
+  const searchItems = output.filter(function (o) { return o.type === "search_results" })
+  const sources = []
+  const seen = new Set()
+  for (const item of searchItems) {
+    for (const res of (item.results || [])) {
+      if (!res.url || seen.has(res.url)) continue
+      seen.add(res.url)
+      sources.push({ id: res.id, title: res.title, url: res.url })
+    }
+  }
+
+  const u = data.usage || {}
+  const d = u.input_tokens_details || {}
+  if (u.cost && u.cost.total_cost != null) {
+    // Real dollar cost per run, straight from Perplexity -- check Vercel
+    // logs for "deep-research cost" to compare against the old Claude runs.
+    console.log("deep-research cost (Perplexity, " + PERPLEXITY_MODEL + "): $" + u.cost.total_cost)
+  }
+  return {
+    ok: true,
+    raw,
+    truncated: data.status === "incomplete",
+    searchesUsed: searchItems.length,
+    tokenUsage: {
+      input_tokens: u.input_tokens ?? null,
+      output_tokens: u.output_tokens ?? null,
+      cache_creation_input_tokens: d.cache_creation_input_tokens ?? null,
+      cache_read_input_tokens: d.cache_read_input_tokens ?? null,
+    },
+    sources,
+  }
 }
