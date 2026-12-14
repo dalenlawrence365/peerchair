@@ -116,12 +116,14 @@ Score = how strong the prospect is, given what you found. Confidence = how sure 
 // injects its own scraped result content back into context, so search
 // count is a real cost lever, and an unattended background job firing on
 // every connect shouldn't default to the same depth as a deliberate click.
-export async function runDeepResearch(sb, id, opts = {}) {
-  const maxSearches = opts.maxSearches || 15
+// Loads everything PeerChair already knows about one person and formats it
+// for the prompts. Shared by the quick check (layers 1-2) and the full
+// protocol (layer 3) so a tiered run only reads the database once.
+export async function gatherContext(sb, id) {
   if (!id) return { ok: false, status: 400, error: "id required" }
 
   const { data: person } = await sb.from("people")
-    .select("id, full_name, first_name, title, company, headline, location, linkedin_url, roles, connections_count, about, email, linkedin_connected")
+    .select("id, full_name, first_name, title, company, headline, location, linkedin_url, roles, connections_count, about, email, linkedin_connected, email_suppressed, email_unsubscribed_at")
     .eq("id", id).maybeSingle()
   if (!person) return { ok: false, status: 404, error: "person not found" }
 
@@ -232,6 +234,32 @@ LINKEDIN CONNECTIONS: ${person.connections_count != null ? person.connections_co
 LINKEDIN ABOUT/SUMMARY: ${person.about || "(none)"}
 CONNECTED TO DALEN ON LINKEDIN: ${person.linkedin_connected ? "yes" : "no"}`
 
+  // Signals that justify the full (layer 3) research automatically: the
+  // person has booked/clicked toward a fit call, or there's a real meeting
+  // on record. Everything else gets the quick check unless Dalen asks for
+  // full research or the quick check flags a genuinely ambiguous seat.
+  const FIT_CALL_EVENTS = ["fit_call_clicked", "cta_fitchat"]
+  const signals = {
+    fitCall: (pageEventsDesc || []).some(function (r) { return FIT_CALL_EVENTS.includes(r.event) }) ||
+      /fit call/i.test(meetingRecapsText),
+    hasMeetingRecap: meetingRecapsText.indexOf("(no meeting recaps") !== 0,
+    optedOut: !!(person.email_suppressed || person.email_unsubscribed_at),
+  }
+
+  return { ok: true, person, knownFacts, timelineText, engagementText, meetingRecapsText, signals, useAnthropic, apiKey }
+}
+
+// LAYER 3 -- the full CFO Circle Prospect Research Protocol: seven-part
+// score, confidence, fit-call questions. Worth its cost when the answer can
+// change what Dalen does next (fit call booked, promising referral, an
+// executive whose authority is genuinely hard to read). runTieredResearch
+// below decides when to get here; the "Full research" button forces it.
+export async function runDeepResearch(sb, id, opts = {}) {
+  const maxSearches = opts.maxSearches || 15
+  const ctx = opts.ctx || await gatherContext(sb, id)
+  if (!ctx.ok) return ctx
+  const { person, knownFacts, timelineText, engagementText, meetingRecapsText, useAnthropic, apiKey } = ctx
+
   const prompt = `You are running the CFO Circle Prospect Research Protocol for Dalen Lawrence, Chapter Director of CFO Circle Los Angeles, on the prospect below. Full protocol follows, then the prospect's starting facts, then the exact output format required.
 
 ${PROTOCOL}
@@ -316,7 +344,7 @@ Do not write any text after the closing \`\`\` of that code block.`
   const { data: inserted, error: insErr } = await insertParsedNote(sb, id, "dalen (deep research)", meta, narrative, null, tokenUsage)
   if (insErr) return { ok: false, status: 500, error: insErr.message }
 
-  return { ok: true, note: inserted, searches_used: searchesUsed }
+  return { ok: true, note: inserted, searches_used: searchesUsed, layer: 3 }
 }
 
 const RETRYABLE_STATUSES = [429, 500, 502, 503, 529]
@@ -351,10 +379,10 @@ async function postWithRetry(url, headers, body, label) {
 
 // Claude path (RESEARCH_PROVIDER=anthropic). Unchanged behavior from before
 // the Perplexity switch.
-async function callAnthropic(apiKey, prompt, maxSearches) {
+async function callAnthropic(apiKey, prompt, maxSearches, maxOutputTokens) {
   const body = JSON.stringify({
     model: MODEL,
-    max_tokens: RESEARCH_MAX_OUTPUT_TOKENS,
+    max_tokens: maxOutputTokens || RESEARCH_MAX_OUTPUT_TOKENS,
     messages: [{ role: "user", content: prompt }],
     tools: [{
       type: "web_search_20250305",
@@ -393,12 +421,12 @@ async function callAnthropic(apiKey, prompt, maxSearches) {
 // https://docs.perplexity.ai/api-reference/agent-post
 // max_steps caps how many search/think rounds the agent can take, which is
 // the closest equivalent to Anthropic's web_search max_uses.
-async function callPerplexity(apiKey, prompt, maxSearches) {
+async function callPerplexity(apiKey, prompt, maxSearches, maxOutputTokens) {
   const body = JSON.stringify({
     model: PERPLEXITY_MODEL,
     input: prompt,
     max_steps: maxSearches,
-    max_output_tokens: RESEARCH_MAX_OUTPUT_TOKENS,
+    max_output_tokens: maxOutputTokens || RESEARCH_MAX_OUTPUT_TOKENS,
     tools: [{
       type: "web_search",
       user_location: { city: "Los Angeles", region: "California", country: "US" },
@@ -454,4 +482,164 @@ async function callPerplexity(apiKey, prompt, maxSearches) {
     },
     sources,
   }
+}
+
+// ---------------------------------------------------------------------------
+// TIERED RESEARCH (Dalen, 2026-12-14)
+//
+// Layer 1 -- read what PeerChair already knows (profile, messages, notes,
+//   recaps). If that settles it (they've said they're fractional, they've
+//   said no, a hard stop is on record), stop without searching.
+// Layer 2 -- verify the role with one targeted search, a second only to
+//   settle a specific question. Ends with "worth a conversation?" and a
+//   short note, not a 100-point score.
+// Layer 3 -- the full protocol above, only when it can change the next move.
+//
+// Layers 1 and 2 run as ONE cheap call: the model reads the PeerChair data
+// first and only calls web search if that data doesn't already decide it.
+// That keeps it to a single round trip instead of two.
+//
+// Membership fit and outreach status are separate answers: a great CFO can
+// say "no thanks", and a fractional CFO can be a happy referral source.
+// ---------------------------------------------------------------------------
+
+const QUICK_MAX_STEPS = 3
+const QUICK_MAX_OUTPUT_TOKENS = 2500
+
+const FIT_LABELS = {
+  worth_conversation: "Worth a Conversation (quick check)",
+  hard_stop: "Do Not Pursue — Hard Stop",
+  unverified: "Unverified (quick check)",
+  not_a_fit: "Wrong Target (quick check)",
+}
+const OUTREACH_LABELS = {
+  open: "open to outreach",
+  hold_declined: "hold: they declined this opportunity",
+  opted_out: "opted out (existing suppression rules apply)",
+  referral_partner: "referral-partner relationship, not membership",
+  unknown: "no signal",
+}
+
+function quickPrompt(ctx) {
+  return `You are doing a QUICK first-pass check on a CFO prospect for Dalen Lawrence, Chapter Director of CFO Circle Los Angeles (a confidential, in-person monthly peer advisory group for sitting CFOs; 12 members per Circle). This is not the full research. Your job is to decide the next move cheaply.
+
+## Who belongs in the room (policy)
+- The current top finance executive of one operating company, with real CFO-level authority. CFO, VP Finance or Head of Finance can qualify if they hold the top finance seat. Interim CFOs in one company's seat and first-time CFOs can qualify.
+- Typical company: private, founder-led, family-owned or PE-backed, roughly $20M-$500M revenue. Under $15M revenue is a concern, never a reason to exclude on its own; a well-funded early company with a genuinely complex CFO job can qualify.
+- HARD STOPS (only when confirmed by the person's own words in Dalen's records, or by a credible source such as a company leadership page, appointment announcement, filing or reputable press -- never by an aggregator profile alone): fractional/outsourced CFO serving multiple clients; controller with no real CFO authority; primarily selling services; demonstrably too junior for any CFO seat; a verified, specific inability to realistically participate; a signal likely to damage trust in the room.
+- Being outside Los Angeles/Orange County is NEVER a hard stop and never a reason to stop. Just note the location.
+
+## How to work -- in this order
+STEP 1, no web search: read the PeerChair data below. A recent statement from the person outweighs an old profile field. If it already settles the question, answer WITHOUT searching. Examples:
+- "I'm a fractional CFO serving five companies" (current) -> hard_stop, outreach referral_partner.
+- "I'm not interested" -> outreach hold_declined; membership fit stays whatever the evidence says (often unverified). Do not search.
+- An explicit opt-out/unsubscribe -> outreach opted_out. Do not search.
+- "I just moved to Denver" -> use the new location; they can still qualify.
+- A clear title like "Chief Financial Officer, Acme Manufacturing" -> go to step 2 to verify quickly.
+- "CFO | Strategic Advisor | Helping Founders Scale" -> step 2 must settle whether they hold one company's top finance seat or advise several clients.
+STEP 2: one targeted web search for the person and company (leadership page, appointment announcement, credible press). Use a second search ONLY if it can settle one specific open question. Capture ownership and scale if the same sources show it. If you confirm a hard stop, stop there. If two searches turn up nothing useful, mark it unverified and move on -- do not keep digging.
+
+## PeerChair data
+${ctx.knownFacts}
+
+### Communications timeline (oldest first)
+${ctx.timelineText}
+
+### Website engagement
+${ctx.engagementText}
+
+### Meeting recaps
+${ctx.meetingRecapsText}
+
+## Output
+First a short note in plain markdown, 2-5 sentences, written like a colleague, e.g.:
+"Worth a conversation. The company announcement names her CFO and says she leads finance for three plants. The company is family-owned. Revenue is unknown. Ask how she's upgrading reporting across the plants."
+Cite any source you relied on as a markdown link. If evidence is thin, give a preliminary call and the single most important open question.
+
+Then, as the very last thing, a fenced \`\`\`json block with ONLY:
+{"membership_fit": "worth_conversation | hard_stop | unverified | not_a_fit", "outreach_status": "open | hold_declined | opted_out | referral_partner | unknown", "searched": true, "hard_stop_reason": "or null", "summary": "one sentence", "open_question": "the key thing to ask or verify, or null", "go_deeper": false, "go_deeper_reason": "or null"}
+
+Set go_deeper true ONLY if fuller research could change whether or how Dalen pursues them: e.g. a promising referral or sponsor introduction in the timeline, or an executive whose authority is genuinely ambiguous but promising (a VP Finance who may report to the CEO and own financing and board reporting). A cold lead with nothing found is NOT a go_deeper case.
+
+Do not write anything after the closing \`\`\`.`
+}
+
+export async function runQuickCheck(sb, id, opts = {}) {
+  const ctx = opts.ctx || await gatherContext(sb, id)
+  if (!ctx.ok) return ctx
+
+  const prompt = quickPrompt(ctx)
+  const call = ctx.useAnthropic
+    ? await callAnthropic(ctx.apiKey, prompt, 2, QUICK_MAX_OUTPUT_TOKENS)
+    : await callPerplexity(ctx.apiKey, prompt, QUICK_MAX_STEPS, QUICK_MAX_OUTPUT_TOKENS)
+  if (!call.ok) return call
+
+  const { narrative: rawNarrative, meta } = splitNarrativeAndMeta(call.raw)
+  let narrative = rawNarrative || call.raw || "(no content produced)"
+  if (call.sources && call.sources.length) {
+    narrative += "\n\n**Sources**\n" + call.sources.map(function (r, i) {
+      const n = r.id != null ? r.id : i + 1
+      return `${n}. [${(r.title || r.url).replace(/[\[\]]/g, "")}](${r.url})`
+    }).join("\n")
+  }
+
+  if (!meta) {
+    const { data: inserted, error: insErr } = await insertRawNote(sb, id, "dalen (quick check)", narrative, "Quick check output could not be parsed", null, call.tokenUsage)
+    if (insErr) return { ok: false, status: 500, error: insErr.message }
+    return { ok: true, note: inserted, parse_failed: true, parse_failed_reason: "could not parse quick check", layer: 2, meta: null }
+  }
+
+  // The database's suppression flags beat anything the model inferred.
+  if (ctx.signals.optedOut) meta.outreach_status = "opted_out"
+
+  const fit = FIT_LABELS[meta.membership_fit] ? meta.membership_fit : "unverified"
+  const outreach = OUTREACH_LABELS[meta.outreach_status] ? meta.outreach_status : "unknown"
+  const layer = meta.searched === false || call.searchesUsed === 0 ? 1 : 2
+  const header = `**Membership fit:** ${FIT_LABELS[fit]}  \n**Outreach status:** ${OUTREACH_LABELS[outreach]}  \n_Layer ${layer} quick check${layer === 1 ? " (PeerChair data only, no web search)" : ""}_\n\n`
+  const footer = meta.open_question ? `\n\n**Open question:** ${meta.open_question}` : ""
+
+  const { data: inserted, error: insErr } = await sb.from("person_research_notes").insert({
+    person_id: id,
+    created_by: "dalen (quick check)",
+    verdict: FIT_LABELS[fit],
+    score: null,
+    confidence: null,
+    dimensions: [],
+    pursue_anyway: false,
+    summary: [meta.summary, "Outreach: " + OUTREACH_LABELS[outreach] + "."].filter(Boolean).join(" "),
+    narrative: header + narrative + footer,
+    raw_input: null,
+    input_tokens: call.tokenUsage.input_tokens,
+    output_tokens: call.tokenUsage.output_tokens,
+    cache_creation_input_tokens: call.tokenUsage.cache_creation_input_tokens,
+    cache_read_input_tokens: call.tokenUsage.cache_read_input_tokens,
+  }).select().single()
+  if (insErr) return { ok: false, status: 500, error: insErr.message }
+
+  return { ok: true, note: inserted, layer, meta: Object.assign({}, meta, { membership_fit: fit, outreach_status: outreach }), searches_used: call.searchesUsed }
+}
+
+// Entry point for both the profile button and the (currently disabled)
+// LinkedIn auto-research. opts.depth === "full" skips straight to layer 3.
+// Otherwise: quick check first, then layer 3 only when it can change the
+// next move -- never for a hard stop or someone who declined/opted out.
+export async function runTieredResearch(sb, id, opts = {}) {
+  const ctx = await gatherContext(sb, id)
+  if (!ctx.ok) return ctx
+  if (opts.depth === "full") return runDeepResearch(sb, id, { maxSearches: opts.maxSearches, ctx })
+
+  const quick = await runQuickCheck(sb, id, { ctx })
+  if (!quick.ok || !quick.meta) return quick
+
+  const m = quick.meta
+  const blocked = m.membership_fit === "hard_stop" || m.membership_fit === "not_a_fit" ||
+    m.outreach_status === "opted_out" || m.outreach_status === "hold_declined" || m.outreach_status === "referral_partner"
+  const reason = m.go_deeper ? (m.go_deeper_reason || "quick check flagged it")
+    : ctx.signals.fitCall ? "fit call booked or clicked"
+    : null
+  if (blocked || !reason || opts.allowEscalate === false) return quick
+
+  const deep = await runDeepResearch(sb, id, { maxSearches: opts.maxSearches, ctx })
+  if (!deep.ok) return Object.assign({}, quick, { escalation_error: deep.error })
+  return Object.assign({}, deep, { quick_note: quick.note, escalated_because: reason })
 }
