@@ -48,6 +48,16 @@ In member-facing copy, lead with sharper judgment and better decisions. Use curr
 
 Use company leadership or investor materials, reliable public records, and reputable business or trade reporting to verify key facts. Treat aggregators as leads. Resolve conflicting signals about the current employer or role before declaring a hard stop. Keep development and culture near their neutral midpoints when public evidence is thin. Record factual confidence separately from fit.
 
+### Research depth
+
+Research runs in layers so most new connections finish cheaply.
+
+1. **What PeerChair already knows.** Profile, messages, notes, and recaps, with no web search. A recent statement from the person outweighs an old profile field. Stop here when that settles it: a confirmed hard stop, a decline, or an opt-out.
+2. **Quick verification.** One targeted search for the person and company, and a second only to settle a specific question. Answer "worth a conversation?" in a short note with the key open question. If two searches find nothing useful on a cold lead, leave it unverified.
+3. **Full research.** The seven-part score, source confidence, and fit-call questions. Use it when the answer can change the next move: a fit call is booked, a promising referral or sponsor introduction, or a seat whose authority is genuinely hard to read. Dalen can also request it directly.
+
+**Membership fit and outreach status are separate facts.** A strong CFO can decline. A fractional CFO can be a valuable referral source. Record both, because they lead to different next steps.
+
 Compute the total from the seven dimension scores and use its verdict band. Keep any separate “worth a conversation” recommendation distinct from that verdict. Read the existing research and note-handling code for the current output contract.
 
 ## 4. PeerChair data and outreach rules
