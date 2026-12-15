@@ -31,7 +31,7 @@ function stripResearchLog(s) {
   const i = s.lastIndexOf(NOTE_MARKER)
   if (i >= 0) return s.slice(i + NOTE_MARKER.length).trim()
   const m = s.match(VERDICT_LINE)
-  return m && m.index > 0 ? s.slice(m.index).trim() : s
+  return m && m.index > 0 ? s.slice(m.index).replace(/^(\s*-{3,}\s*)+/, "").trim() : s
 }
 
 export function splitNarrativeAndMeta(text) {
