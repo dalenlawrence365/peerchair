@@ -154,7 +154,7 @@ export default function ResearchNoteCard({ personId, notes, onSaved }) {
       <div style={{ background: T.cardBg, border: "1px solid " + T.border, borderRadius: 10, padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, marginBottom: 4 }}>Research this person</div>
         <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 10, lineHeight: 1.5 }}>
-          <b>Quick check</b> reads what PeerChair already knows, then does one or two targeted searches only if needed, and answers "worth a conversation?" with a short note. It goes on to full research by itself when a fit call is booked or the seat is promising but hard to read. <b>Full research</b> always runs the complete 100-point protocol (slower, costs more).
+          <b>Quick check</b> reads what PeerChair already knows, then does one or two targeted searches only if needed, and answers "worth a conversation?" with a short note. Anyone who passes (worth a conversation) goes straight on to full research of them and their company; it also goes deeper when a fit call is booked or the seat is promising but hard to read. <b>Full research</b> always runs the complete 100-point protocol (slower, costs more).
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button disabled={researching} onClick={function () { runDeepResearch(false) }}

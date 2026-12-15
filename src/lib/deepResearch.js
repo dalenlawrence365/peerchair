@@ -640,7 +640,11 @@ export async function runTieredResearch(sb, id, opts = {}) {
   const m = quick.meta
   const blocked = m.membership_fit === "hard_stop" || m.membership_fit === "not_a_fit" ||
     m.outreach_status === "opted_out" || m.outreach_status === "hold_declined" || m.outreach_status === "referral_partner"
-  const reason = m.go_deeper ? (m.go_deeper_reason || "quick check flagged it")
+  // Dalen (2026-12-15): anyone who passes as "worth a conversation" goes
+  // straight on to full research, so the company's scale, revenue and
+  // ownership get researched too instead of stopping at the role check.
+  const reason = m.membership_fit === "worth_conversation" ? "passed the quick check"
+    : m.go_deeper ? (m.go_deeper_reason || "quick check flagged it")
     : ctx.signals.fitCall ? "fit call booked or clicked"
     : null
   if (blocked || !reason || opts.allowEscalate === false) return quick
