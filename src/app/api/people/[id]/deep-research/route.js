@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 280
 
 import { serverClient } from "@/lib/supabaseServer"
-import { runDeepResearch } from "@/lib/deepResearch"
+import { runTieredResearch } from "@/lib/deepResearch"
 
 // POST /api/people/[id]/deep-research  -> { note }
 //
@@ -18,7 +18,10 @@ import { runDeepResearch } from "@/lib/deepResearch"
 export async function POST(request, { params }) {
   const id = params?.id
   const sb = serverClient()
-  const result = await runDeepResearch(sb, id)
+  // ?depth=full forces the full protocol (layer 3). Default is tiered: a
+  // quick check first, full research only when it can change the next move.
+  const depth = new URL(request.url).searchParams.get("depth") === "full" ? "full" : "tiered"
+  const result = await runTieredResearch(sb, id, { depth })
 
   if (!result.ok) {
     const body = { error: result.error }
@@ -29,5 +32,7 @@ export async function POST(request, { params }) {
   const body = { note: result.note }
   if (result.parse_failed) { body.parse_failed = true; body.parse_failed_reason = result.parse_failed_reason }
   if (result.searches_used != null) body.searches_used = result.searches_used
+  if (result.layer) body.layer = result.layer
+  if (result.escalated_because) body.escalated_because = result.escalated_because
   return Response.json(body)
 }

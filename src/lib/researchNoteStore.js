@@ -21,10 +21,17 @@
 // what follows the last marker so the research log never lands in the note.
 // No marker (older notes, or the paste-and-normalize path) → unchanged.
 const NOTE_MARKER = "<!--NOTE-->"
+// Fallback when the model forgets the marker: cut everything before the
+// verdict line ("**Strong Prospect** · ..."), which is how every full
+// writeup starts. Dalen doesn't want any of the "I'll search...",
+// "Excellent, I have Tier 1 data" process talk in the saved note.
+const VERDICT_LINE = /^[\s>#-]*\*\*\s*(Priority Recruit|Strong Prospect|Investigate Further|Wrong Target|Do Not Pursue)/im
 function stripResearchLog(s) {
   if (!s) return s
   const i = s.lastIndexOf(NOTE_MARKER)
-  return i >= 0 ? s.slice(i + NOTE_MARKER.length).trim() : s
+  if (i >= 0) return s.slice(i + NOTE_MARKER.length).trim()
+  const m = s.match(VERDICT_LINE)
+  return m && m.index > 0 ? s.slice(m.index).replace(/^(\s*-{3,}\s*)+/, "").trim() : s
 }
 
 export function splitNarrativeAndMeta(text) {

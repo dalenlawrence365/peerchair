@@ -81,16 +81,20 @@ export default function ResearchNoteCard({ personId, notes, onSaved }) {
   const latest = list[0] || null
   const history = list.slice(1)
 
-  function runDeepResearch() {
+  function runDeepResearch(full) {
     setResearching(true); setResearchMsg(""); setElapsed(0)
     timerRef.current = setInterval(function () { setElapsed(function (e) { return e + 1 }) }, 1000)
-    fetch("/api/people/" + personId + "/deep-research", { method: "POST" })
+    fetch("/api/people/" + personId + "/deep-research" + (full ? "?depth=full" : ""), { method: "POST" })
       .then(function (r) { return r.json() })
       .then(function (d) {
         if (d.note && d.parse_failed) {
           setResearchMsg("Research ran — but auto-formatting failed, so it's stored as raw text (no score/verdict). " + (d.parse_failed_reason || "")); if (onSaved) onSaved()
         } else if (d.note) {
-          setResearchMsg("Research complete" + (d.searches_used ? " (" + d.searches_used + " searches)." : "."))
+          setResearchMsg(
+            d.escalated_because ? "Quick check, then full research (" + d.escalated_because + ")."
+            : d.layer === 1 ? "Quick check done from PeerChair data alone (no web search needed)."
+            : d.layer === 2 ? "Quick check done" + (d.searches_used ? " (" + d.searches_used + " searches)." : ".")
+            : "Full research complete" + (d.searches_used ? " (" + d.searches_used + " searches)." : "."))
           if (onSaved) onSaved()
         } else {
           setResearchMsg("Research failed" + (d.error ? (": " + d.error) : "") + ".")
@@ -145,15 +149,21 @@ export default function ResearchNoteCard({ personId, notes, onSaved }) {
   return (
     <div style={{ marginBottom: 16 }}>
       <div style={{ background: T.cardBg, border: "1px solid " + T.border, borderRadius: 10, padding: 16, marginBottom: 16 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, marginBottom: 4 }}>Run deep research</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, marginBottom: 4 }}>Research this person</div>
         <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 10, lineHeight: 1.5 }}>
-          Claude researches this person live — verifying their CFO status against an independent source, sizing up the company, and scoring the same way as a pasted note. Uses what's already on this profile as a starting point, so it's on par with the process you run by hand. Can take a couple of minutes.
+          <b>Quick check</b> reads what PeerChair already knows, then does one or two targeted searches only if needed, and answers "worth a conversation?" with a short note. It goes on to full research by itself when a fit call is booked or the seat is promising but hard to read. <b>Full research</b> always runs the complete 100-point protocol (slower, costs more).
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button disabled={researching} onClick={runDeepResearch}
+          <button disabled={researching} onClick={function () { runDeepResearch(false) }}
             style={{ padding: "7px 16px", fontSize: 12, borderRadius: 6, border: "none", background: researching ? T.border : "#7c3aed", color: researching ? T.textTertiary : "white", cursor: researching ? "not-allowed" : "pointer", fontWeight: 500, fontFamily: "inherit" }}>
-            {researching ? "Researching… " + elapsed + "s" : "Run deep research"}
+            {researching ? "Researching… " + elapsed + "s" : "Quick check"}
           </button>
+          {!researching && (
+            <button onClick={function () { runDeepResearch(true) }}
+              style={{ padding: "7px 16px", fontSize: 12, borderRadius: 6, border: "1px solid #7c3aed", background: "transparent", color: "#7c3aed", cursor: "pointer", fontWeight: 500, fontFamily: "inherit" }}>
+              Full research
+            </button>
+          )}
           {researchMsg && <span style={{ fontSize: 12, color: T.textTertiary }}>{researchMsg}</span>}
         </div>
       </div>

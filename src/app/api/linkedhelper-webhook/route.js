@@ -7,7 +7,7 @@ export const maxDuration = 280
 import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
 import { normalizeLinkedInUrl } from "@/lib/csv"
-import { runDeepResearch } from "@/lib/deepResearch"
+import { runTieredResearch } from "@/lib/deepResearch"
 
 // Campaign-name whitelist: events with ?campaign=<one of these> route to the
 // linkedin_connections table instead of the people table. Add new names here
@@ -300,7 +300,8 @@ async function triggerPostConnectResearch(sb, personId, displayName) {
     // unattended on every LinkedIn connect accept, so it shouldn't spend at
     // the same depth as a deliberate click. See dedup guard in
     // handleConnected below for the other half of the cost fix.
-    const result = await runDeepResearch(sb, personId, { maxSearches: 6 })
+    // Tiered: most new connections should finish at the quick check.
+    const result = await runTieredResearch(sb, personId, { maxSearches: 6 })
     if (!result.ok) {
       console.error("post-connect deep research failed:", result.error)
       return
@@ -308,7 +309,10 @@ async function triggerPostConnectResearch(sb, personId, displayName) {
     const note = result.note || {}
     const who = displayName || "This new connection"
     let title, body
-    if (result.parse_failed || note.score == null || !note.verdict) {
+    if (!result.parse_failed && note.verdict && note.score == null) {
+      title = `Quick check done: ${who} -- ${note.verdict}`
+      body = note.summary || ""
+    } else if (result.parse_failed || note.score == null || !note.verdict) {
       title = `Deep research done: ${who} (not auto-scored)`
       body = "Research completed but couldn't be parsed into a score automatically -- open the Research tab to read it."
     } else {

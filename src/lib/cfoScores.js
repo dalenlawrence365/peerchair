@@ -67,6 +67,8 @@ export function scoreColor(score, verdict) {
   const v = (verdict || "").toLowerCase()
   if (v.indexOf("hard stop") >= 0 || v.indexOf("do not pursue") >= 0 || v.indexOf("wrong target") >= 0) return RED
   if (v.indexOf("investigate") >= 0) return YELLOW
+  if (v.indexOf("worth a conversation") >= 0) return GREEN
+  if (v.indexOf("unverified") >= 0) return GRAY
   if (v.indexOf("priority recruit") >= 0 || v.indexOf("strong prospect") >= 0) return GREEN
   // Legacy verdict wording from before the protocol was standardized.
   if (v.indexOf("pass") >= 0) return RED
