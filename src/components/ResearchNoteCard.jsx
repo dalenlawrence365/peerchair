@@ -22,9 +22,12 @@ function fmtDate(iso) {
 function NoteBody({ note, onDelete, deleting }) {
   const vc = scoreColor(note.score, note.verdict)
   const html = marked.parse(note.narrative || "", { breaks: true })
+  const by = note.created_by || ""
+  const depth = by.indexOf("quick check") >= 0 ? "Quick check" : by.indexOf("deep research") >= 0 ? "Full research" : "Pasted note"
   return (
     <div style={{ border: "1px solid " + T.border, borderRadius: 10, padding: 16, marginBottom: 14, background: T.cardBg }}>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+        <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 8px", borderRadius: 6, background: "#f1f5f9", border: "1px solid #e2e8f0", color: "#475569" }}>{depth}</span>
         {note.verdict && (
           <span style={{ fontSize: 13, fontWeight: 700, padding: "4px 12px", borderRadius: 6, background: vc.bg, border: "1px solid " + vc.border, color: vc.fg }}>
             {note.verdict}

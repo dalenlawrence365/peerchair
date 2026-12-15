@@ -316,7 +316,7 @@ Do not write any text after the closing \`\`\` of that code block.`
     ? await callAnthropic(apiKey, prompt, maxSearches)
     : await callPerplexity(apiKey, prompt, maxSearches)
   if (!call.ok) return call
-  const { raw, truncated, searchesUsed, tokenUsage, sources } = call
+  const { raw, truncated, searchesUsed, tokenUsage, sources, costUsd } = call
 
   const split = splitNarrativeAndMeta(raw)
   const meta = split.meta
@@ -343,6 +343,7 @@ Do not write any text after the closing \`\`\` of that code block.`
     return { ok: true, note: inserted, parse_failed: true, parse_failed_reason: "could not parse" }
   }
 
+  if (narrative) narrative = runLabel("Full research (layer 3)", searchesUsed, costUsd, opts.reason) + narrative
   const { data: inserted, error: insErr } = await insertParsedNote(sb, id, "dalen (deep research)", meta, narrative, null, tokenUsage)
   if (insErr) return { ok: false, status: 500, error: insErr.message }
 
@@ -416,6 +417,7 @@ async function callAnthropic(apiKey, prompt, maxSearches, maxOutputTokens) {
       cache_read_input_tokens: u.cache_read_input_tokens ?? null,
     },
     sources: null,
+    costUsd: null,
   }
 }
 
@@ -483,6 +485,7 @@ async function callPerplexity(apiKey, prompt, maxSearches, maxOutputTokens) {
       cache_read_input_tokens: d.cache_read_input_tokens ?? null,
     },
     sources,
+    costUsd: u.cost && u.cost.total_cost != null ? Number(u.cost.total_cost) : null,
   }
 }
 
@@ -597,7 +600,8 @@ export async function runQuickCheck(sb, id, opts = {}) {
   const fit = FIT_LABELS[meta.membership_fit] ? meta.membership_fit : "unverified"
   const outreach = OUTREACH_LABELS[meta.outreach_status] ? meta.outreach_status : "unknown"
   const layer = meta.searched === false || call.searchesUsed === 0 ? 1 : 2
-  const header = `**Membership fit:** ${FIT_LABELS[fit]}  \n**Outreach status:** ${OUTREACH_LABELS[outreach]}  \n_Layer ${layer} quick check${layer === 1 ? " (PeerChair data only, no web search)" : ""}_\n\n`
+  const header = runLabel(layer === 1 ? "Quick check, stopped at layer 1 (PeerChair data only, no web search)" : "Quick check (layer 2)", layer === 1 ? null : call.searchesUsed, call.costUsd) +
+    `**Membership fit:** ${FIT_LABELS[fit]}  \n**Outreach status:** ${OUTREACH_LABELS[outreach]}\n\n`
   const footer = meta.open_question ? `\n\n**Open question:** ${meta.open_question}` : ""
 
   const { data: inserted, error: insErr } = await sb.from("person_research_notes").insert({
@@ -641,7 +645,18 @@ export async function runTieredResearch(sb, id, opts = {}) {
     : null
   if (blocked || !reason || opts.allowEscalate === false) return quick
 
-  const deep = await runDeepResearch(sb, id, { maxSearches: opts.maxSearches, ctx })
+  const deep = await runDeepResearch(sb, id, { maxSearches: opts.maxSearches, ctx, reason: "after a quick check: " + reason })
   if (!deep.ok) return Object.assign({}, quick, { escalation_error: deep.error })
   return Object.assign({}, deep, { quick_note: quick.note, escalated_because: reason })
+}
+
+// One italic line at the top of every saved note saying how deep the run
+// went, how many searches it used and what it cost, so Dalen can see which
+// layer a person reached without opening logs.
+function runLabel(what, searches, costUsd, reason) {
+  const parts = [what]
+  if (reason) parts.push("run " + reason)
+  if (searches != null) parts.push(searches + (searches === 1 ? " search" : " searches"))
+  if (costUsd != null) parts.push("cost $" + (costUsd < 0.01 ? costUsd.toFixed(4) : costUsd.toFixed(2)))
+  return "_" + parts.join(" · ") + "_\n\n"
 }
