@@ -289,6 +289,8 @@ ${meetingRecapsText}
 
 Write like a sharp colleague giving Dalen a real opinion, not a compliance memo. Lead with your call, in first person, before the detail — "This one is worth pursuing because..." / "I'd pass on this one — here's why." Keep each dimension's rationale to one tight sentence in the scoring table; put the actual argument in the narrative prose above it, not spread across a wall of table cells. The single most valuable thing you can surface is whatever ISN'T obvious from a LinkedIn glance — lead the narrative with that discovery.
 
+Never narrate your process anywhere in the writeup: no "I'll research...", "Let me search...", "Excellent, I have strong Tier 1 data", or "Now let me write the report". Dalen wants only the findings and their sources, not how you got them.
+
 ## Output format — write this as the LAST thing you produce, in two parts
 
 PART 1 — the narrative, as PLAIN MARKDOWN TEXT (not inside JSON, not escaped). Begin PART 1 with a line containing exactly <!--NOTE--> and nothing else — a hidden marker that separates your step-by-step research log from the deliverable. Write none of the writeup before that marker, and never emit <!--NOTE--> again. Then structure the writeup as:
