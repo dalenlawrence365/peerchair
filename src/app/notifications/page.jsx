@@ -45,13 +45,13 @@ export default function NotificationsPage() {
     <div style={{ padding: "28px 32px", maxWidth: 760 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
         <h1 style={{ fontSize: 22, fontWeight: 600, color: T.textPrimary, margin: 0 }}>
-          Notifications{unread ? " · " + unread + " new" : ""}
+          Notifications{unread ? " · " + unread + " to do" : ""}
         </h1>
         {unread ? (
           <button onClick={markAll} style={{
             background: T.cardBg, border: "1px solid " + T.border, color: T.textSecondary,
             fontSize: 13, padding: "7px 12px", borderRadius: 8, cursor: "pointer",
-          }}>Mark all read</button>
+          }}>Mark all done</button>
         ) : null}
       </div>
 
@@ -59,30 +59,39 @@ export default function NotificationsPage() {
         <div style={{ color: T.textTertiary }}>Loading…</div>
       ) : items.length === 0 ? (
         <div style={{ color: T.textTertiary, fontSize: 14 }}>
-          Nothing yet. When someone opens your investment page, downloads the business case, or another signal fires, it shows up here.
+          Nothing needs you right now. Anything you need to act on shows up here.
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {items.map(function (n) {
-            const inner = (
-              <div style={{
+            const text = (
+              <>
+                <div style={{ fontSize: 14, color: T.textPrimary, fontWeight: n.is_read ? 400 : 600 }}>{n.title}</div>
+                {n.body ? <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: 4, whiteSpace: "pre-wrap", lineHeight: 1.55, wordBreak: "break-word" }}>{n.body}</div> : null}
+                <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 4 }}>{timeAgo(n.created_at)}</div>
+              </>
+            )
+            // Opening an item only takes you to it. It stays on the list until
+            // Dalen clicks Done, so nothing disappears before it's handled.
+            return (
+              <div key={n.id} style={{
                 display: "flex", gap: 12, alignItems: "flex-start",
                 background: n.is_read ? T.cardBg : "#fffdf5",
                 border: "1px solid " + (n.is_read ? T.border : "#f1e2b8"),
                 borderRadius: 10, padding: "12px 14px",
               }}>
                 <div style={{ width: 8, height: 8, borderRadius: 999, marginTop: 6, background: n.is_read ? "transparent" : "#d97706", flexShrink: 0 }} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: 14, color: T.textPrimary, fontWeight: n.is_read ? 400 : 600 }}>{n.title}</div>
-                  {n.body ? <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: 4, whiteSpace: "pre-wrap", lineHeight: 1.55, wordBreak: "break-word" }}>{n.body}</div> : null}
-                  <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 4 }}>{timeAgo(n.created_at)}</div>
-                </div>
+                {n.href
+                  ? <Link href={n.href} style={{ minWidth: 0, flex: 1, textDecoration: "none" }}>{text}</Link>
+                  : <div style={{ minWidth: 0, flex: 1 }}>{text}</div>}
+                {n.is_read
+                  ? <div style={{ fontSize: 12.5, color: T.textTertiary, padding: "6px 4px", flexShrink: 0 }}>✓ Done</div>
+                  : <button onClick={function () { markRead(n.id) }} aria-label={"Mark done: " + n.title} style={{
+                      background: T.cardBg, border: "1px solid " + T.border, color: T.textPrimary,
+                      fontSize: 13, padding: "6px 12px", borderRadius: 8, cursor: "pointer", flexShrink: 0,
+                    }}>Done</button>}
               </div>
             )
-            const onClick = function () { if (!n.is_read) markRead(n.id) }
-            return n.href
-              ? <Link key={n.id} href={n.href} onClick={onClick} style={{ textDecoration: "none" }}>{inner}</Link>
-              : <div key={n.id} onClick={onClick} style={{ cursor: "pointer" }}>{inner}</div>
           })}
         </div>
       )}

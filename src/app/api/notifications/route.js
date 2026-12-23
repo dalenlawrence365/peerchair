@@ -1,12 +1,13 @@
 export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
 
-// GET /api/notifications -> { unread, items[] }  (latest 50)
+// GET /api/notifications -> { unread, items[] }  (50 items: not-done first, then newest)
 export async function GET() {
   const sb = serverClient()
   const { data: items } = await sb
     .from("notifications")
     .select("id, kind, person_id, title, body, href, is_read, created_at")
+    .order("is_read", { ascending: true })
     .order("created_at", { ascending: false })
     .limit(50)
   const { count } = await sb

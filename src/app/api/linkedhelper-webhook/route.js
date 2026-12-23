@@ -462,8 +462,15 @@ async function handleConnected(sb, lead, tags, seedBatchTag, raw, campaignParam)
     source: "LinkedHelper"
   })
 
-  // In-app alert so an accept never goes unnoticed.
-  try {
+  // In-app alert so an accept never goes unnoticed -- except for people whose
+  // own title or headline says they're fractional/outsourced. They aren't a fit,
+  // so there's nothing for Dalen to act on (2026-12-23: no-action notifications
+  // are noise). The accept is still logged on their timeline above.
+  const { data: prof } = await sb.from("people").select("title, headline").eq("id", contact.id).maybeSingle()
+  const notAFit = /\b(fractional|outsourced|part[- ]time)\b/i.test(
+    [lead.headline, lead.position, prof?.title, prof?.headline].filter(Boolean).join(" ")
+  )
+  if (!notAFit) try {
     await sb.from("notifications").insert({
       kind: "connection_accept",
       person_id: contact.id,
