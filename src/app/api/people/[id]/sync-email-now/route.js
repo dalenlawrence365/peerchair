@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic"
 
 import { serverClient } from "@/lib/supabaseServer"
-import { graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy } from "@/lib/microsoft-auth"
 
 // POST /api/people/[id]/sync-email-now  -> { synced, checked, addresses, errors }
 //
@@ -61,22 +61,21 @@ export async function POST(request, { params }) {
   const addrFilter = addresses.map(function (a) { return `from/emailAddress/address eq '${a.replace(/'/g, "''")}'` }).join(" or ")
   const filter = `receivedDateTime ge ${since} and (${addrFilter})`
 
-  let res
+  let list
   try {
-    res = await graphFetch(
-      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=${filter}&$select=id,subject,receivedDateTime,from,bodyPreview,body&$orderby=receivedDateTime desc&$top=50`
+    list = await graphListAll(
+      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=${filter}&$select=id,internetMessageId,subject,receivedDateTime,from,bodyPreview,body&$orderby=receivedDateTime desc&$top=50`
     )
   } catch (e) {
     return Response.json({ error: "Outlook request failed: " + (e.message || e) }, { status: 500 })
   }
-  if (!res.ok) {
-    const t = await res.text().catch(function () { return "" })
-    return Response.json({ error: "Outlook fetch failed: HTTP " + res.status, detail: t.slice(0, 300) }, { status: 502 })
+  if (list.allFailed) {
+    return Response.json({ error: "Outlook fetch failed", detail: list.errors.join("; ") }, { status: 502 })
   }
 
-  const { value: messages } = await res.json()
+  const messages = dedupeBy(list.items, m => m.internetMessageId)
   let synced = 0
-  const errors = []
+  const errors = [...list.errors]
 
   for (const msg of (messages || [])) {
     const { data: existing } = await sb.from("communications")

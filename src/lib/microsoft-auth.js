@@ -36,7 +36,74 @@ function tokenExpiryMs(jwt) {
   } catch (e) { return 0 }
 }
 
+const FULL_SCOPES = [
+  "https://graph.microsoft.com/Mail.Read",
+  "https://graph.microsoft.com/Mail.Send",
+  "https://graph.microsoft.com/Mail.ReadWrite",
+  "https://graph.microsoft.com/Contacts.ReadWrite",
+  "https://graph.microsoft.com/Calendars.Read",
+]
+const READ_ONLY_SCOPES = [
+  "https://graph.microsoft.com/Mail.Read",
+  "https://graph.microsoft.com/Calendars.Read",
+]
+
+// The Microsoft accounts PeerChair knows about. Each has its own row in
+// microsoft_tokens, keyed by id.
+//
+// The first is the primary: every send, draft and contact write uses it, because
+// it is the default for getAccessToken() and graphFetch(). The others are only
+// ever read, and ask Microsoft for read-only permission.
+//
+// CFO Circle is a different Microsoft organization from CFO SoCal, so its sign-in
+// goes through its own tenant. It uses the same app registration unless
+// AZURE_CFO_CIRCLE_CLIENT_ID / _SECRET are set.
+export const PRIMARY_ACCOUNT = "dalen"
+export const MICROSOFT_ACCOUNTS = [
+  {
+    id: PRIMARY_ACCOUNT,
+    label: "CFO SoCal",
+    email: "dalen@cfo-socal.com",
+    scopes: FULL_SCOPES,
+    credentials: () => ({
+      tenantId: process.env.AZURE_TENANT_ID,
+      clientId: process.env.AZURE_CLIENT_ID,
+      clientSecret: process.env.AZURE_CLIENT_SECRET,
+    }),
+  },
+  {
+    id: "cfo-circle",
+    label: "CFO Circle",
+    email: "dalen.lawrence@cfo-circle.com",
+    scopes: READ_ONLY_SCOPES,
+    credentials: () => ({
+      tenantId: process.env.AZURE_CFO_CIRCLE_TENANT_ID || "f9831f73-8025-4968-ba66-def14660b82f",
+      clientId: process.env.AZURE_CFO_CIRCLE_CLIENT_ID || process.env.AZURE_CLIENT_ID,
+      clientSecret: process.env.AZURE_CFO_CIRCLE_CLIENT_SECRET || process.env.AZURE_CLIENT_SECRET,
+    }),
+  },
+]
+
+// Dalen's own addresses, so mail between the two accounts is never logged as a
+// conversation with someone else.
+export const OWN_EMAILS = new Set(MICROSOFT_ACCOUNTS.map((a) => a.email))
+
+export function microsoftAccount(id) {
+  return MICROSOFT_ACCOUNTS.find((a) => a.id === (id || PRIMARY_ACCOUNT)) || null
+}
+
+// Accounts to read from: the primary always (so a missing sign-in still raises
+// its usual error), plus any other account that has been connected.
+export async function readAccounts() {
+  const { data, error } = await tokenClient().from("microsoft_tokens").select("id")
+  if (error) throw new Error("Microsoft account lookup failed: " + error.message)
+  const connected = new Set((data || []).map((r) => r.id))
+  return MICROSOFT_ACCOUNTS.filter((a) => a.id === PRIMARY_ACCOUNT || connected.has(a.id))
+}
+
 export async function getAccessToken(opts = {}) {
+  const account = microsoftAccount(opts.account)
+  if (!account) throw new Error("Unknown Microsoft account: " + opts.account)
   const supabase = tokenClient()
   // sync-sent/sync-email/sync-calendar used to all fire on the same */30
   // schedule (now staggered in vercel.json), which routinely stacked 3-5
@@ -46,7 +113,7 @@ export async function getAccessToken(opts = {}) {
   // treating it as a real failure.
   let row, readErr
   for (let attempt = 1; attempt <= 3; attempt++) {
-    ;({ data: row, error: readErr } = await supabase.from("microsoft_tokens").select("*").eq("id","dalen").single())
+    ;({ data: row, error: readErr } = await supabase.from("microsoft_tokens").select("*").eq("id", account.id).single())
     if (!readErr || readErr.code === "PGRST116") break
     if (attempt < 3) await new Promise((r) => setTimeout(r, 300 * attempt))
   }
@@ -64,13 +131,14 @@ export async function getAccessToken(opts = {}) {
   const realExpiry = tokenExpiryMs(row.access_token) || new Date(row.expires_at).getTime()
   if (!opts.force && realExpiry > Date.now() + 5 * 60000) return row.access_token
 
+  const { tenantId, clientId, clientSecret } = account.credentials()
   const res = await fetch(
-    `https://login.microsoftonline.com/${process.env.AZURE_TENANT_ID}/oauth2/v2.0/token`,
+    `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
     { method:"POST", cache:"no-store", headers:{"Content-Type":"application/x-www-form-urlencoded"},
       body: new URLSearchParams({
-        client_id:process.env.AZURE_CLIENT_ID, client_secret:process.env.AZURE_CLIENT_SECRET,
+        client_id:clientId, client_secret:clientSecret,
         refresh_token:row.refresh_token, grant_type:"refresh_token",
-        scope:"https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Calendars.Read offline_access"
+        scope:[...account.scopes, "offline_access"].join(" ")
       })
     }
   )
@@ -82,7 +150,7 @@ export async function getAccessToken(opts = {}) {
     throw new Error("Refresh returned no access_token (keys: " + Object.keys(tokens).join(",") + ")")
   }
   const exp = new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString()
-  await supabase.from("microsoft_tokens").upsert({id:"dalen",access_token:tokens.access_token,refresh_token:tokens.refresh_token||row.refresh_token,expires_at:exp,updated_at:new Date().toISOString()},{onConflict:"id"})
+  await supabase.from("microsoft_tokens").upsert({id:account.id,access_token:tokens.access_token,refresh_token:tokens.refresh_token||row.refresh_token,expires_at:exp,updated_at:new Date().toISOString()},{onConflict:"id"})
   return tokens.access_token
 }
 
@@ -91,15 +159,15 @@ export async function getAccessToken(opts = {}) {
 // stored expires_at, which can say "valid" while Graph considers the token expired
 // (401 InvalidAuthenticationToken). That silently killed the sync crons. One forced
 // refresh + retry fixes it, and self-heals the stored token for the next caller.
-export async function graphFetch(url, init = {}) {
-  let token = await getAccessToken()
+export async function graphFetch(url, init = {}, account = PRIMARY_ACCOUNT) {
+  let token = await getAccessToken({ account })
   const call = (t) => fetch(url, {
     ...init,
     headers: { ...(init.headers || {}), Authorization: "Bearer " + t },
   })
   let res = await call(token)
   if (res.status === 401) {
-    token = await getAccessToken({ force: true })
+    token = await getAccessToken({ account, force: true })
     res = await call(token)
   }
   // Microsoft Graph throws occasional transient gateway errors (502/503/504) and 429s.
@@ -110,4 +178,49 @@ export async function graphFetch(url, init = {}) {
     res = await call(token)
   }
   return res
+}
+
+// Read a Graph list from every connected account, following its pages.
+// Returns the items (each tagged with _account), in account order, plus one error
+// string per account that failed. One broken account never hides the other's mail.
+export async function graphListAll(url, init = {}, { maxPages = 10 } = {}) {
+  const accounts = await readAccounts()
+  const results = await Promise.all(accounts.map(async (a) => {
+    const items = []
+    try {
+      let next = url
+      for (let page = 0; next && page < maxPages; page++) {
+        const res = await graphFetch(next, init, a.id)
+        if (!res.ok) {
+          const t = await res.text().catch(() => "")
+          return { items, error: `${a.label}: HTTP ${res.status} ${t.slice(0, 200)}`.trim() }
+        }
+        const data = await res.json()
+        for (const it of data.value || []) items.push({ ...it, _account: a.id })
+        next = data["@odata.nextLink"] || null
+      }
+      return { items, error: next ? `${a.label}: more than ${maxPages} pages; the oldest were not read` : null }
+    } catch (e) {
+      return { items, error: `${a.label}: ${e.message}` }
+    }
+  }))
+  const errors = results.map((r) => r.error).filter(Boolean)
+  return {
+    items: results.flatMap((r) => r.items),
+    errors,
+    allFailed: results.every((r) => r.error && !r.items.length),
+  }
+}
+
+// The same email or meeting can sit in both accounts. Keep the first copy, which
+// is the primary account's when it has one.
+export function dedupeBy(items, keyOf) {
+  const seen = new Set()
+  return items.filter((it) => {
+    const k = keyOf(it)
+    if (!k) return true
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
 }

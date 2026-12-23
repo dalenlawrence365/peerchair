@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
 import { corsResponse, handleOptions } from "@/lib/cors"
 import { verifyGptActionKey } from "@/lib/gpt-auth"
-import { getAccessToken, graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll, OWN_EMAILS } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { resolvePeopleByEmail } from "@/lib/resolvePeople"
 
@@ -26,51 +26,36 @@ export async function GET(request) {
 
   const sb = serverClient()
 
-  let accessToken
-  try {
-    accessToken = await getAccessToken()
-  } catch (e) {
-    await logCronRun("sync-sent", "Token refresh failed", [e.message])
-    return corsResponse({ error: e.message }, { status: 401 })
-  }
-
   // Lookback window — default 2h for the cron, override with ?hours= for a sweep
   const hoursParam = Number(new URL(request.url).searchParams.get("hours"))
   const hours = Number.isFinite(hoursParam) && hoursParam > 0 ? Math.min(hoursParam, 720) : 2
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
 
-  let res
+  let list
   try {
-    res = await graphFetch(
+    list = await graphListAll(
       `https://graph.microsoft.com/v1.0/me/mailFolders/sentitems/messages?$filter=sentDateTime ge ${since}&$select=id,subject,sentDateTime,toRecipients,bodyPreview&$orderby=sentDateTime desc&$top=100`
     )
   } catch (e) {
-    // graphFetch() makes its own internal getAccessToken() call that is NOT
-    // covered by the try/catch above (that one's result is unused) -- a
-    // transient failure here used to throw uncaught, 500ing with no
-    // logCronRun() call at all. That's how sync-sent went dark for hours
-    // with zero audit_log trace (2026-09-14): Vercel saw the error, but the
-    // cron-health/staleness check reading audit_log saw nothing.
     await logCronRun("sync-sent", "Outlook fetch threw", [e.message])
     return corsResponse({ error: e.message }, { status: 500 })
   }
-  if (!res.ok) {
-    await logCronRun("sync-sent", "Outlook fetch failed", [`HTTP ${res.status}`])
-    return corsResponse({ error: "Outlook fetch failed" }, { status: 500 })
+  if (list.allFailed) {
+    await logCronRun("sync-sent", "Outlook fetch failed", list.errors)
+    return corsResponse({ error: "Outlook fetch failed", errors: list.errors }, { status: 500 })
   }
-
-  const { value: messages } = await res.json()
+  const messages = list.items
   if (!messages?.length) {
-    await logCronRun("sync-sent", `No sent messages in last ${hours}h`)
+    await logCronRun("sync-sent", `No sent messages in last ${hours}h`, list.errors)
     return corsResponse({ synced: 0, message: `No sent messages in last ${hours}h` })
   }
 
   // All recipient addresses across the batch
   const allEmails = [...new Set(
-    messages.flatMap(m => (m.toRecipients || []).map(r => r.emailAddress?.address?.toLowerCase()).filter(Boolean))
+    messages.flatMap(m => (m.toRecipients || []).map(r => r.emailAddress?.address?.toLowerCase()).filter(e => e && !OWN_EMAILS.has(e)))
   )]
   if (!allEmails.length) {
-    await logCronRun("sync-sent", "No recipients found in sent items")
+    await logCronRun("sync-sent", "No recipients found in sent items", list.errors)
     return corsResponse({ synced: 0, message: "No recipients found" })
   }
 
@@ -83,7 +68,7 @@ export async function GET(request) {
     return corsResponse({ error: e.message }, { status: 500 })
   }
   if (!Object.keys(emailToPerson).length) {
-    await logCronRun("sync-sent", "No matching people in sent items")
+    await logCronRun("sync-sent", "No matching people in sent items", list.errors)
     return corsResponse({ synced: 0, message: "No matching people in sent items" })
   }
 
@@ -151,12 +136,14 @@ export async function GET(request) {
   await logCronRun(
     "sync-sent",
     (synced > 0 ? `Synced ${synced} sent email(s)` : "No new emails to log") + (hhInvited ? ` · ${hhInvited} happy hour invite(s) marked Invited` : ""),
+    list.errors,
   )
   return corsResponse({
     synced,
     happy_hour_invited: hhInvited,
     lookback_hours: hours,
     recipients_logged: [...new Set(loggedFor)],
+    errors: list.errors,
     message: synced > 0 ? `${synced} sent email(s) logged.` : "No new emails to log.",
   })
 }

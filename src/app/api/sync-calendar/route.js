@@ -1,11 +1,9 @@
 import { cronSecret } from "@/lib/cronAuth"
 export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
-import { getAccessToken, graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy, OWN_EMAILS } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { resolvePeopleByEmail } from "@/lib/resolvePeople"
-
-const CFO_CIRCLE_EMAIL = "dalen.lawrence@cfo-circle.com"
 
 // Heuristic — pattern-match the event title to assign a meeting_type.
 // Editable downstream; the page UI will let Dalen override per row.
@@ -25,7 +23,7 @@ function inferMeetingType(title, bodyPreview) {
 // Emails that are "me" — filter out of attendee role-walking so the
 // meeting doesn't inherit Dalen's own role tags.
 const SELF_EMAILS = new Set([
-  "dalen.lawrence@cfo-circle.com",
+  ...OWN_EMAILS,
   "dalen.lawrence@stalliant.com",
 ])
 
@@ -212,7 +210,9 @@ export async function GET(request) {
   const auth = request.headers.get("authorization") || ""
   const expected = `Bearer ${cronSecret()}`
   if (auth !== expected) return Response.json({ error: "Unauthorized" }, { status: 401 })
-  return doSync()
+  // ?hours=N reaches further back than the usual day, to recover past meetings
+  // after an outage.
+  return doSync(Number(new URL(request.url).searchParams.get("hours")))
 }
 
 // POST /api/sync-calendar -- on-demand counterpart to the cron above, same
@@ -227,41 +227,31 @@ export async function POST(request) {
   return doSync()
 }
 
-async function doSync() {
+async function doSync(hoursParam) {
   const sb = serverClient()
-
-  let accessToken
-  try { accessToken = await getAccessToken() }
-  catch (e) {
-    await logCronRun("sync-calendar", "Token refresh failed", [e.message])
-    return Response.json({ error: e.message }, { status: 401 })
-  }
 
   // Pull a generous window: 1 day in the past (so just-completed meetings still
   // get tracked) through 90 days forward.
-  const start = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const backHours = Number.isFinite(hoursParam) && hoursParam > 0 ? Math.min(hoursParam, 720) : 24
+  const start = new Date(Date.now() - backHours * 60 * 60 * 1000).toISOString()
   const end   = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString()
 
-  const url = `https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${start}&endDateTime=${end}&$top=200&$select=id,subject,bodyPreview,start,end,isAllDay,showAs,isCancelled,location,isOrganizer,attendees,organizer,webLink&$orderby=start/dateTime`
-  let res
+  const url = `https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${start}&endDateTime=${end}&$top=200&$select=id,iCalUId,subject,bodyPreview,start,end,isAllDay,showAs,isCancelled,location,isOrganizer,attendees,organizer,webLink&$orderby=start/dateTime`
+  let list
   try {
-    res = await graphFetch(url, { headers: { Prefer: 'outlook.timezone="UTC"' } })
+    list = await graphListAll(url, { headers: { Prefer: 'outlook.timezone="UTC"' } })
   } catch (e) {
-    // See sync-sent for why this must be caught here: graphFetch()'s internal
-    // getAccessToken() call is not covered by the earlier try/catch (that
-    // result is unused), so a transient failure used to throw uncaught with
-    // no logCronRun() call -- invisible to the audit_log-based staleness check.
     await logCronRun("sync-calendar", "Calendar fetch threw", [e.message])
     return Response.json({ error: e.message }, { status: 500 })
   }
-  if (!res.ok) {
-    const t = await res.text().catch(() => "")
-    await logCronRun("sync-calendar", "Calendar fetch failed", [`HTTP ${res.status}: ${t.slice(0,200)}`])
-    return Response.json({ error: "Calendar fetch failed", status: res.status }, { status: 500 })
+  if (list.allFailed) {
+    await logCronRun("sync-calendar", "Calendar fetch failed", list.errors)
+    return Response.json({ error: "Calendar fetch failed", errors: list.errors }, { status: 500 })
   }
-  const { value: events } = await res.json()
+  // A meeting on both calendars is one meeting.
+  const events = dedupeBy(list.items, ev => ev.iCalUId ? `${ev.iCalUId}|${ev.start?.dateTime}` : null)
   if (!events?.length) {
-    await logCronRun("sync-calendar", "No calendar events in window")
+    await logCronRun("sync-calendar", "No calendar events in window", list.errors)
     return Response.json({ upserted: 0, message: "No events" })
   }
 
@@ -270,7 +260,7 @@ async function doSync() {
   for (const ev of events) {
     for (const a of (ev.attendees || [])) {
       const addr = a?.emailAddress?.address?.toLowerCase()
-      if (addr && addr !== CFO_CIRCLE_EMAIL.toLowerCase()) allEmails.add(addr)
+      if (addr && !OWN_EMAILS.has(addr)) allEmails.add(addr)
     }
   }
   const emailList = Array.from(allEmails)
@@ -282,7 +272,7 @@ async function doSync() {
   }
 
   let upserted = 0, matched = 0, canceled = 0
-  const errors = []
+  const errors = [...list.errors]
 
   for (const ev of events) {
     try {
@@ -298,7 +288,7 @@ async function doSync() {
         const name = a?.emailAddress?.name || null
         if (!addr) continue
         attendees.push({ address: addr, name, type: a.type || null, response: a.status?.response || null })
-        if (addr !== CFO_CIRCLE_EMAIL.toLowerCase() && !personId) {
+        if (!OWN_EMAILS.has(addr) && !personId) {
           const match = emailToPerson[addr]
           if (match) personId = match.id
         }
@@ -373,7 +363,7 @@ async function doSync() {
 
   await logCronRun(
     "sync-calendar",
-    `upserted=${upserted} matched=${matched} canceled=${canceled} relinked=${relink.relinked}/${relink.scanned} ambiguous=${relink.ambiguous} window=1d-back/90d-fwd`,
+    `upserted=${upserted} matched=${matched} canceled=${canceled} relinked=${relink.relinked}/${relink.scanned} ambiguous=${relink.ambiguous} window=${backHours}h-back/90d-fwd`,
     errors.length ? errors.slice(0, 5) : null,
   )
   return Response.json({ upserted, matched, canceled, relink, errors })

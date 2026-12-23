@@ -2,7 +2,7 @@ import { cronSecret } from "@/lib/cronAuth"
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
 import { serverClient } from "@/lib/supabaseServer"
-import { getAccessToken, graphFetch } from "@/lib/microsoft-auth"
+import { graphFetch, graphListAll, dedupeBy } from "@/lib/microsoft-auth"
 import { parseAndStageRoster } from "@/lib/provisorsParse"
 import { sendAlert } from "@/lib/notify"
 import { logCronRun } from "@/lib/cron-audit"
@@ -59,12 +59,6 @@ export async function GET(request) {
 
   const sb = serverClient()
 
-  try { await withTimeout(getAccessToken(), 20_000, "Token refresh") }
-  catch (e) {
-    await logCronRun("provisors-poll-email", "Token refresh failed", [e.message])
-    return Response.json({ error: e.message }, { status: 401 })
-  }
-
   const hoursParam = Number(new URL(request.url).searchParams.get("hours"))
   const hours = Number.isFinite(hoursParam) && hoursParam > 0 ? Math.min(hoursParam, 720) : 72
   const since = new Date(Date.now() - hours * 3600 * 1000).toISOString()
@@ -76,27 +70,26 @@ export async function GET(request) {
     `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages` +
     `?$filter=receivedDateTime ge ${since}` +
     `&$select=id,subject,receivedDateTime,from,internetMessageId,hasAttachments&$top=100`
-  let res
-  try { res = await withTimeout(graphFetch(listUrl), 25_000, "Outlook message list") }
+  let list
+  try { list = await withTimeout(graphListAll(listUrl), 45_000, "Outlook message list") }
   catch (e) {
     await logCronRun("provisors-poll-email", "Outlook fetch hung/timed out", [e.message])
     return Response.json({ error: e.message }, { status: 504 })
   }
-  if (!res.ok) {
-    const t = await res.text()
-    await logCronRun("provisors-poll-email", "Outlook fetch failed", [`HTTP ${res.status}`])
-    return Response.json({ error: "Outlook fetch failed", detail: t.slice(0, 300) }, { status: 500 })
+  if (list.allFailed) {
+    await logCronRun("provisors-poll-email", "Outlook fetch failed", list.errors)
+    return Response.json({ error: "Outlook fetch failed", errors: list.errors }, { status: 500 })
   }
-  const { value: allMessages } = await res.json()
-  const messages = (allMessages || []).filter(m => m.hasAttachments)
+  const allMessages = dedupeBy(list.items, m => m.internetMessageId)
+  const messages = allMessages.filter(m => m.hasAttachments)
   if (!messages.length) {
-    await logCronRun("provisors-poll-email", `No attachment mail in last ${hours}h (${(allMessages || []).length} scanned)`)
+    await logCronRun("provisors-poll-email", `No attachment mail in last ${hours}h (${allMessages.length} scanned)`, list.errors)
     return Response.json({ staged: 0, scanned: 0, skipped: 0 })
   }
 
   const staged = []
   const skipped = []
-  const errors = []
+  const errors = [...list.errors]
   let scanned = 0
 
   // Time budget: maxDuration is 300s. With hours=72 default and $top=100, a big
@@ -129,7 +122,7 @@ export async function GET(request) {
 
       // List attachments; find a roster-looking PDF.
       const aUrl = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(msg.id)}/attachments?$select=id,name,contentType,size`
-      const aRes = await withTimeout(graphFetch(aUrl), 20_000, "Attachment list")
+      const aRes = await withTimeout(graphFetch(aUrl, {}, msg._account), 20_000, "Attachment list")
       if (!aRes.ok) continue
       const { value: atts } = await aRes.json()
       // 2026-09-09: this used to pre-guess "is this a roster" from the filename
@@ -152,7 +145,7 @@ export async function GET(request) {
 
       // Download the attachment bytes (single-attachment GET includes contentBytes).
       const dUrl = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(msg.id)}/attachments/${encodeURIComponent(target.id)}`
-      const dRes = await withTimeout(graphFetch(dUrl), 25_000, "Attachment download")
+      const dRes = await withTimeout(graphFetch(dUrl, {}, msg._account), 25_000, "Attachment download")
       if (!dRes.ok) { errors.push(`attachment download failed for ${imid}`); continue }
       const att = await dRes.json()
       const b64 = att.contentBytes

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
 import { corsResponse, handleOptions } from "@/lib/cors"
 import { verifyGptActionKey } from "@/lib/gpt-auth"
-import { graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll } from "@/lib/microsoft-auth"
 
 export async function OPTIONS() { return handleOptions() }
 
@@ -38,11 +38,9 @@ export async function GET(request) {
   const start = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000)
   const end = new Date(now.getTime() + 25 * 24 * 60 * 60 * 1000)
 
-  // graphFetch force-refreshes and retries once on 401 — a raw fetch here
-  // silently returned "no availability" whenever the stored token was stale.
-  let res
+  let list
   try {
-    res = await graphFetch(
+    list = await graphListAll(
       `https://graph.microsoft.com/v1.0/me/calendarview?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$select=subject,start,end,location,bodyPreview&$orderby=start/dateTime&$top=100`,
       { headers: { Prefer: 'outlook.timezone="America/Los_Angeles"' } }
     )
@@ -50,18 +48,18 @@ export async function GET(request) {
     return corsResponse({ error: e.message }, { status: 401 })
   }
 
-  if (!res.ok) {
-    const err = await res.text()
-    return corsResponse({ error: "Calendar fetch failed: " + err }, { status: 500 })
+  // Half a calendar would report false availability, so any failure is an error.
+  if (list.errors.length) {
+    return corsResponse({ error: "Calendar fetch failed: " + list.errors.join("; ") }, { status: 500 })
   }
 
-  const { value: events } = await res.json()
+  const events = list.items
 
   // Find LA days
   const laDays = new Set()
   const allBusyDays = new Set()
 
-  for (const event of (events || [])) {
+  for (const event of events) {
     const date = event.start.dateTime?.split('T')[0]
     if (!date) continue
     allBusyDays.add(date)

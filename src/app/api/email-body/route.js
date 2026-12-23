@@ -3,7 +3,7 @@ import { verifyGptActionKey } from "@/lib/gpt-auth"
 import { corsResponse, handleOptions } from "@/lib/cors"
 import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
-import { graphFetch } from "@/lib/microsoft-auth"
+import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 
 // Strip HTML and decode the most common entities, then collapse whitespace.
 function htmlToText(html) {
@@ -81,7 +81,11 @@ export async function GET(request) {
   const graphUrl = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(messageId)}?$select=id,subject,body,bodyPreview,from,toRecipients,receivedDateTime,sentDateTime,isRead,conversationId`
   let res
   try {
-    res = await graphFetch(graphUrl)
+    // A message id only exists in the account it came from.
+    for (const account of await readAccounts()) {
+      res = await graphFetch(graphUrl, {}, account.id)
+      if (res.ok) break
+    }
   } catch (e) {
     return corsResponse({ error: e.message }, { status: 401 })
   }

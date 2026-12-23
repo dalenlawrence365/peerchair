@@ -3,7 +3,7 @@ import { verifyGptActionKey } from "@/lib/gpt-auth"
 import { corsResponse, handleOptions } from "@/lib/cors"
 import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
-import { graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy } from "@/lib/microsoft-auth"
 
 // Team members always surfaced regardless of PeerChair presence
 const TEAM_EMAILS = [
@@ -27,22 +27,22 @@ export async function GET(request) {
 
   // Fetch recent inbox messages from Outlook
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
-  let msgRes
+  let list
   try {
-    msgRes = await graphFetch(
-      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${since}&$select=id,subject,receivedDateTime,from,isRead,bodyPreview&$orderby=receivedDateTime desc&$top=50`
+    list = await graphListAll(
+      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${since}&$select=id,internetMessageId,subject,receivedDateTime,from,isRead,bodyPreview&$orderby=receivedDateTime desc&$top=50`,
+      {}, { maxPages: 1 }
     )
   } catch (e) {
     return corsResponse({ error: e.message }, { status: 401 })
   }
 
-  if (!msgRes.ok) {
-    const err = await msgRes.text()
-    return corsResponse({ error: "Outlook fetch failed: " + err }, { status: 500 })
+  if (list.allFailed) {
+    return corsResponse({ error: "Outlook fetch failed: " + list.errors.join("; ") }, { status: 500 })
   }
 
-  const msgData = await msgRes.json()
-  const messages = msgData.value || []
+  const messages = dedupeBy(list.items, m => m.internetMessageId)
+    .sort((a, b) => (a.receivedDateTime < b.receivedDateTime ? 1 : -1))
 
   if (messages.length === 0) {
     return corsResponse({ summary: "No messages in the last " + hours + " hours.", known: [], team: [], unknown: [], other_count: 0 })
@@ -78,7 +78,8 @@ export async function GET(request) {
       received: msg.receivedDateTime,
       is_read: msg.isRead,
       preview: (msg.bodyPreview || "").slice(0, 150),
-      message_id: msg.id
+      message_id: msg.id,
+      account: msg._account
     }
 
     if (TEAM_EMAILS.includes(email)) {

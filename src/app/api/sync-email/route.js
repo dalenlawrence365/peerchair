@@ -1,8 +1,9 @@
 import { cronSecret } from "@/lib/cronAuth"
 export const dynamic = "force-dynamic"
+export const maxDuration = 300
 import { createClient } from "@supabase/supabase-js"
 import { serverClient } from "@/lib/supabaseServer"
-import { getAccessToken, graphFetch } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy, OWN_EMAILS } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { resolvePeopleByEmail } from "@/lib/resolvePeople"
 
@@ -11,7 +12,6 @@ import { resolvePeopleByEmail } from "@/lib/resolvePeople"
 // the SENDER against the unified `people` table, and writes lowercase
 // canonical communications rows so replies show on the timeline.
 // Lookback defaults to 2h for the cron; pass ?hours=N for a wider sweep.
-const CFO_CIRCLE_EMAIL = "dalen.lawrence@cfo-circle.com"
 
 // Graph's bodyPreview is a short plain-text SNIPPET (roughly the first ~255
 // chars) -- not the message body. sync-email and sync-email-now both used to
@@ -45,39 +45,29 @@ export async function GET(request) {
 
   const sb = serverClient()
 
-  let accessToken
-  try { accessToken = await getAccessToken() }
-  catch (e) {
-    await logCronRun("sync-email", "Token refresh failed", [e.message])
-    return Response.json({ error: e.message }, { status: 401 })
-  }
-
   const hoursParam = Number(new URL(request.url).searchParams.get("hours"))
   const hours = Number.isFinite(hoursParam) && hoursParam > 0 ? Math.min(hoursParam, 720) : 2
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
 
-  let res
+  // Both accounts are read in the same run, so an email that reached both is
+  // recorded once.
+  let list
   try {
-    res = await graphFetch(
-      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${since}&$select=id,subject,receivedDateTime,from,bodyPreview,body&$orderby=receivedDateTime desc&$top=100`
+    list = await graphListAll(
+      `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${since}&$select=id,internetMessageId,subject,receivedDateTime,from,bodyPreview,body&$orderby=receivedDateTime desc&$top=100`
     )
   } catch (e) {
-    // See sync-sent for why this must be caught here: graphFetch()'s internal
-    // getAccessToken() call is not covered by the earlier try/catch (that
-    // result is unused), so a transient failure used to throw uncaught with
-    // no logCronRun() call -- invisible to the audit_log-based staleness check.
     await logCronRun("sync-email", "Outlook fetch threw", [e.message])
     return Response.json({ error: e.message }, { status: 500 })
   }
-  if (!res.ok) {
-    await logCronRun("sync-email", "Outlook fetch failed", [`HTTP ${res.status}`])
-    return Response.json({ error: "Outlook fetch failed" }, { status: 500 })
+  if (list.allFailed) {
+    await logCronRun("sync-email", "Outlook fetch failed", list.errors)
+    return Response.json({ error: "Outlook fetch failed", errors: list.errors }, { status: 500 })
   }
-
-  const { value: messages } = await res.json()
+  const messages = dedupeBy(list.items, m => m.internetMessageId)
   if (!messages?.length) {
-    await logCronRun("sync-email", `No received messages in last ${hours}h`)
-    return Response.json({ synced: 0, lookback_hours: hours, message: `No received messages in last ${hours}h` })
+    await logCronRun("sync-email", `No received messages in last ${hours}h`, list.errors)
+    return Response.json({ synced: 0, lookback_hours: hours, message: `No received messages in last ${hours}h`, errors: list.errors })
   }
 
   // Sender addresses → match against people
@@ -97,7 +87,7 @@ export async function GET(request) {
   let unmatched = 0
   let filed_noise = 0
   const loggedFor = []
-  const errors = []
+  const errors = [...list.errors]
 
   // Pattern-level automation catch. These are shapes, not senders, so they
   // can't live in the sender_rules registry — but they are no longer DROPPED.
@@ -113,7 +103,7 @@ export async function GET(request) {
   for (const msg of messages) {
     const fromAddr = msg.from?.emailAddress?.address?.toLowerCase()
     const fromName = msg.from?.emailAddress?.name || null
-    if (!fromAddr || fromAddr === CFO_CIRCLE_EMAIL.toLowerCase()) continue
+    if (!fromAddr || OWN_EMAILS.has(fromAddr)) continue
 
     // Shape-level automation: label it, but never drop it. preLabel is passed
     // to the unmatched insert below, which files the row instead of queueing it.
