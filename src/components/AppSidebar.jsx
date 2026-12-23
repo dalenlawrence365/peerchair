@@ -62,7 +62,8 @@ export default function AppSidebar() {
     }
     load()
     var iv = setInterval(load, 45000)
-    return function(){ alive = false; clearInterval(iv) }
+    window.addEventListener("notifications-changed", load)
+    return function(){ alive = false; clearInterval(iv); window.removeEventListener("notifications-changed", load) }
   }, [])
 
   return (

@@ -14,6 +14,9 @@ function timeAgo(iso) {
   return d.toLocaleDateString()
 }
 
+// Tells the sidebar to update its count now instead of on its next poll.
+function refreshBadge() { window.dispatchEvent(new Event("notifications-changed")) }
+
 export default function NotificationsPage() {
   const [items, setItems] = useState([])
   const [unread, setUnread] = useState(0)
@@ -32,13 +35,13 @@ export default function NotificationsPage() {
   function markRead(id) {
     setItems(function (prev) { return prev.map(function (n) { return n.id === id ? Object.assign({}, n, { is_read: true }) : n }) })
     setUnread(function (u) { return Math.max(0, u - 1) })
-    fetch("/api/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).catch(function () {})
+    fetch("/api/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).then(refreshBadge).catch(function () {})
   }
 
   function markAll() {
     setItems(function (prev) { return prev.map(function (n) { return Object.assign({}, n, { is_read: true }) }) })
     setUnread(0)
-    fetch("/api/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "read_all" }) }).catch(function () {})
+    fetch("/api/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "read_all" }) }).then(refreshBadge).catch(function () {})
   }
 
   return (
@@ -82,7 +85,11 @@ export default function NotificationsPage() {
               }}>
                 <div style={{ width: 8, height: 8, borderRadius: 999, marginTop: 6, background: n.is_read ? "transparent" : "#d97706", flexShrink: 0 }} />
                 {n.href
-                  ? <Link href={n.href} style={{ minWidth: 0, flex: 1, textDecoration: "none" }}>{text}</Link>
+                  // Sign-in links (/api/...) and outside links need a plain anchor:
+                  // <Link> would prefetch them just by showing the page.
+                  ? (/^\/(?!api\/)/.test(n.href)
+                    ? <Link href={n.href} style={{ minWidth: 0, flex: 1, textDecoration: "none" }}>{text}</Link>
+                    : <a href={n.href} style={{ minWidth: 0, flex: 1, textDecoration: "none" }}>{text}</a>)
                   : <div style={{ minWidth: 0, flex: 1 }}>{text}</div>}
                 {n.is_read
                   ? <div style={{ fontSize: 12.5, color: T.textTertiary, padding: "6px 4px", flexShrink: 0 }}>✓ Done</div>
