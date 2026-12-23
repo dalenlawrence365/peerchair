@@ -1,7 +1,7 @@
 import { cronSecret } from "@/lib/cronAuth"
 export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
-import { graphListAll, dedupeBy, OWN_EMAILS } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy, readAccounts, MICROSOFT_ACCOUNTS, OWN_EMAILS } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { resolvePeopleByEmail } from "@/lib/resolvePeople"
 
@@ -195,6 +195,42 @@ async function relinkOrphans(sb) {
   return { scanned: orphans.length, relinked, ambiguous }
 }
 
+// The sync only ever adds and updates, so a meeting deleted or re-created in
+// Outlook used to stay on the schedule forever. Mark upcoming meetings that are no
+// longer on any connected calendar as canceled. Nothing is deleted, and one that
+// turns up again gets its real status back from the normal update.
+//
+// Only call this after every account was read in full: a calendar that could not
+// be read looks exactly like one whose meetings were all deleted.
+async function cancelMissing(sb, liveIds, end) {
+  const { data: upcoming, error } = await sb
+    .from("meetings")
+    .select("id, external_id")
+    .eq("source", "outlook_calendar")
+    .neq("status", "canceled")
+    .not("external_id", "is", null)
+    .gt("starts_at", new Date().toISOString())
+    .lt("starts_at", end)
+    .limit(1000)
+  if (error) throw new Error(error.message)
+
+  const missing = (upcoming || []).filter(m => !liveIds.has(m.external_id))
+  if (!missing.length) return 0
+  // Losing most of the calendar at once is far likelier to be a bad read than
+  // Dalen clearing the schedule. Stop and say so.
+  if (missing.length > 10 && missing.length > upcoming.length / 2) {
+    throw new Error(`${missing.length} of ${upcoming.length} upcoming meetings are missing from Outlook; left unchanged`)
+  }
+  for (let i = 0; i < missing.length; i += 100) {
+    const { error: upErr } = await sb
+      .from("meetings")
+      .update({ status: "canceled", updated_at: new Date().toISOString() })
+      .in("id", missing.slice(i, i + 100).map(m => m.id))
+    if (upErr) throw new Error(upErr.message)
+  }
+  return missing.length
+}
+
 function normalizeStatus(showAs, isCancelled, title) {
   if (isCancelled) return "canceled"
   // Outlook prepends "Canceled: " to the subject when a meeting is cancelled
@@ -356,6 +392,12 @@ async function doSync(hoursParam) {
     } catch (e) { errors.push(e.message) }
   }
 
+  let removed = 0
+  if (!list.errors.length && (await readAccounts()).length === MICROSOFT_ACCOUNTS.length) {
+    try { removed = await cancelMissing(sb, new Set(list.items.map(ev => ev.id)), end) }
+    catch (e) { errors.push("cancel missing: " + e.message) }
+  }
+
   // Sweep history and link any orphan whose attendee is now resolvable.
   let relink = { scanned: 0, relinked: 0, ambiguous: 0 }
   try { relink = await relinkOrphans(sb) }
@@ -363,8 +405,8 @@ async function doSync(hoursParam) {
 
   await logCronRun(
     "sync-calendar",
-    `upserted=${upserted} matched=${matched} canceled=${canceled} relinked=${relink.relinked}/${relink.scanned} ambiguous=${relink.ambiguous} window=${backHours}h-back/90d-fwd`,
+    `upserted=${upserted} matched=${matched} canceled=${canceled} removed=${removed} relinked=${relink.relinked}/${relink.scanned} ambiguous=${relink.ambiguous} window=${backHours}h-back/90d-fwd`,
     errors.length ? errors.slice(0, 5) : null,
   )
-  return Response.json({ upserted, matched, canceled, relink, errors })
+  return Response.json({ upserted, matched, canceled, removed, relink, errors })
 }

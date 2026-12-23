@@ -27,6 +27,7 @@ export async function GET(request) {
 
   if (range === "upcoming") {
     q = q.gte("starts_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
+         .neq("status", "canceled") // still listed under the other ranges
          .order("starts_at", { ascending: true })
   } else if (range === "past") {
     q = q.lt("starts_at", new Date().toISOString())
