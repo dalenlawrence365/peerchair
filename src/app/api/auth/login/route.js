@@ -1,10 +1,8 @@
 export const dynamic = "force-dynamic"
-import { OWNER_USER_ID, createSession, createUserSession, safeEqual, sessionCookie } from "@/lib/session"
+import { OWNER_USER_ID, createUserSession, sessionCookie } from "@/lib/session"
 
-// POST /api/auth/login -> sets the signed, HttpOnly session cookie.
-//   { email, password }  the login: checked by Supabase Auth, and only OWNER_USER_ID gets in.
-//   { password }         the old shared password (APP_PASSWORD). Temporary: remove once Dalen has
-//                        confirmed the email login works, together with the link on the login page.
+// POST /api/auth/login { email, password } -> sets the signed, HttpOnly session cookie.
+// Supabase Auth checks the password, and only OWNER_USER_ID gets in.
 
 const pause = () => new Promise(function (r) { setTimeout(r, 800) })   // slow down guessing
 
@@ -63,18 +61,8 @@ export async function POST(request) {
   try { body = await request.json() } catch (e) { body = null }
   if (!body || typeof body !== "object") return Response.json({ error: "bad_request" }, { status: 400 })
 
+  const email = String(body.email || "").trim()
   const password = String(body.password || "")
-  if (body.email !== undefined) {
-    const email = String(body.email || "").trim()
-    if (!email || !password) return Response.json({ error: "incorrect" }, { status: 401 })
-    return emailLogin(email, password)
-  }
-
-  const expected = process.env.APP_PASSWORD
-  if (!expected) return Response.json({ error: "login_not_configured" }, { status: 503 })
-  if (!safeEqual(password, expected)) {
-    await pause()
-    return Response.json({ error: "incorrect" }, { status: 401 })
-  }
-  return signedIn(await createSession())
+  if (!email || !password) return Response.json({ error: "incorrect" }, { status: 401 })
+  return emailLogin(email, password)
 }
