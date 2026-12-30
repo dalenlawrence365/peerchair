@@ -3,11 +3,13 @@ import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { moveEmail } from "@/lib/emailMover"
+import { sendReply } from "@/lib/emailReply"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-// Every two minutes: move the emails Dalen archived or deleted on Email Desk.
+// Every two minutes: send the replies Dalen pressed Send on, then move the emails
+// Dalen archived or deleted on Email Desk. Nothing is sent that Dalen didn't press Send on.
 // Quiet when there is nothing to do. The list and the records live in the email_desk schema.
 export async function GET(request) {
   if ((request.headers.get("authorization") || "") !== `Bearer ${cronSecret()}`) {
@@ -23,6 +25,12 @@ export async function GET(request) {
   const counts = {}
   const started = Date.now()
   try {
+    while (Date.now() - started < 20000) {
+      const reply = await db("next_reply")
+      if (!reply) break
+      const state = "reply " + await sendReply(reply, { graph: graphFetch, db })
+      counts[state] = (counts[state] || 0) + 1
+    }
     let accounts = null
     while (Date.now() - started < 35000) {
       const job = await db("next")
