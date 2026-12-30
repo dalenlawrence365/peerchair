@@ -125,7 +125,12 @@ async function readFolders(account) {
       if (String(f["@odata.type"] || "").includes("mailSearchFolder")) continue  // a saved search, not a place
       const kind = kinds[f.id] || null
       const skip = skipped || NOT_MAIL.includes(kind)
-      folders.push({ graph_id: f.id, name: f.displayName || "", parent_id: f.parentFolderId || null, kind, total_items: f.totalItemCount ?? null, skipped: skip })
+      // Deleted Items also holds thrown-away drafts, which were never sent and are not saved: leave them out of the count.
+      let drafts = 0
+      if (kind === "deleteditems" && f.totalItemCount) {
+        drafts = (await get(account, `${GRAPH}/mailFolders/${f.id}/messages?$filter=isDraft eq true&$count=true&$top=1&$select=id`))["@odata.count"] || 0
+      }
+      folders.push({ graph_id: f.id, name: f.displayName || "", parent_id: f.parentFolderId || null, kind, total_items: f.totalItemCount == null ? null : f.totalItemCount - drafts, skipped: skip })
       if (f.childFolderCount) await walk(`${GRAPH}/mailFolders/${f.id}/childFolders?includeHiddenFolders=true&$top=100`, skip)
     }
   }
