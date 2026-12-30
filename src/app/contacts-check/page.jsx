@@ -1,0 +1,133 @@
+"use client"
+import { useCallback, useEffect, useState } from "react"
+import AppSidebar from "@/components/AppSidebar"
+import { REPORT_CSS } from "@/lib/reportStyles"
+
+// Contacts that may be the same person. Nothing is merged until Dalen confirms it here.
+// Below that: people PeerChair added by itself because they emailed.
+
+const CSS = `
+.cc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; overflow-wrap: anywhere; }
+.cc-two a, .mc td a { color: inherit; font-weight: 600; }
+.mc .cc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+`
+const key = (p) => p.a.id + p.b.id
+const day = (s) => new Date(s).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", year: "numeric" })
+
+async function settle(action, p) {
+  const res = await fetch("/api/contacts-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, a: p.a.id, b: p.b.id }) })
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "That wasn’t saved. Try again.")
+}
+
+export default function ContactsCheckPage() {
+  const [d, setD] = useState(null)
+  const [error, setError] = useState("")
+
+  const load = useCallback(() => fetch("/api/contacts-check", { cache: "no-store" })
+    .then((res) => {
+      if (res.status === 401) { window.location.href = "/?next=/contacts-check"; return null }
+      return res.json().then((x) => { if (res.ok) { setD(x); setError("") } else setError(x.error) })
+    })
+    .catch(() => setError("The list didn’t load. Check your connection and refresh.")), [])
+  useEffect(() => { load() }, [load])
+
+  const clear = d ? d.pairs.filter((p) => p.likely) : []
+  const unsure = d ? d.pairs.filter((p) => !p.likely) : []
+
+  return (
+    <div className="mc-shell">
+      <style dangerouslySetInnerHTML={{ __html: REPORT_CSS + CSS }} />
+      <div className="mc-side"><AppSidebar /></div>
+      <main className="mc">
+        <a className="mc-back" href="/m">‹ PeerChair</a>
+        <h1>Contacts check</h1>
+        {error ? <p className="neg">{error}</p> : null}
+        {!d ? (error ? null : <p className="mc-date">Loading…</p>) : <>
+          <p className="mc-lead">{d.pairs.length ? <><b>{d.pairs.length}</b> {d.pairs.length === 1 ? "pair" : "pairs"} may be the same person. Nothing is merged until you say so.</> : "No possible duplicates right now."}</p>
+          {clear.length > 1 ? <MergeAll pairs={clear} reload={load} /> : null}
+          {clear.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
+          {unsure.length ? <h2>Less certain: only the name matches</h2> : null}
+          {unsure.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
+          <Added list={d.added} />
+        </>}
+      </main>
+    </div>
+  )
+}
+
+function MergeAll({ pairs, reload }) {
+  const [ask, setAsk] = useState(false)
+  const [done, setDone] = useState(null)
+  const [error, setError] = useState("")
+  async function go() {
+    setError("")
+    const failed = []
+    for (let i = 0; i < pairs.length; i++) {
+      setDone(i)
+      try { await settle("merge", pairs[i]) } catch (e) { failed.push(pairs[i].a.name + ": " + e.message) }
+    }
+    await reload()
+    setDone(null); setAsk(false)
+    if (failed.length) setError("Not merged: " + failed.join("; "))
+  }
+  return (
+    <section className="mc-card">
+      <h2>The clear ones</h2>
+      <p>{pairs.length} pairs share a name and also a company, phone number or LinkedIn page. You can go through them below, or merge them together.</p>
+      <div className="cc-btns">
+        {done != null ? <span>Merging {done + 1} of {pairs.length}…</span>
+          : ask ? <><button type="button" onClick={go}>Yes, merge these {pairs.length} pairs</button><button type="button" onClick={() => setAsk(false)}>Cancel</button></>
+          : <button type="button" onClick={() => setAsk(true)}>Merge all {pairs.length}</button>}
+      </div>
+      {ask && done == null ? <p className="mc-note">There’s no undo button for this. Check the list below first.</p> : null}
+      {error ? <p className="mc-note neg">{error}</p> : null}
+    </section>
+  )
+}
+
+function Pair({ p, reload }) {
+  const [state, setState] = useState("")
+  const [error, setError] = useState("")
+  async function act(action) {
+    setState("busy"); setError("")
+    try { await settle(action, p); await reload() } catch (e) { setError(e.message); setState("") }
+  }
+  return (
+    <section className="mc-card">
+      <p className="mc-sub">{p.reason}</p>
+      <div className="cc-two"><Person c={p.a} /><Person c={p.b} /></div>
+      <div className="cc-btns">
+        {state === "ask" ? <><button type="button" onClick={() => act("merge")}>Yes, merge them</button><button type="button" onClick={() => setState("")}>Cancel</button></>
+          : <><button type="button" disabled={state === "busy"} onClick={() => setState("ask")}>Same person</button><button type="button" disabled={state === "busy"} onClick={() => act("different")}>Different people</button></>}
+      </div>
+      {state === "ask" ? <p className="mc-note">They become one contact with both sets of details and history. There’s no undo button for this.</p> : null}
+      {error ? <p className="mc-note neg">{error}</p> : null}
+    </section>
+  )
+}
+
+function Person({ c }) {
+  return (
+    <div>
+      <a href={"/people/" + c.id}>{c.name}</a>
+      {[c.title, c.company, ...c.emails, c.phone, c.location].filter(Boolean).map((x, i) => <span key={i} className="mc-sub">{x}</span>)}
+      {c.linkedin ? <span className="mc-sub"><a href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></span> : null}
+      <span className="mc-sub">{c.history ? c.history + (c.history === 1 ? " message" : " messages") + " on record" : "No messages on record"}. Added {day(c.added)}.</span>
+    </div>
+  )
+}
+
+function Added({ list }) {
+  return (
+    <section className="mc-card">
+      <h2>Added from their emails</h2>
+      {list.length ? <table>
+        <tbody>{list.map((c) => (
+          <tr key={c.id}><td><a href={"/people/" + c.id}>{c.name}</a><span className="mc-sub">{[c.title, c.company].filter(Boolean).join(", ")}</span></td>
+            <td>{c.emails[0]}<span className="mc-sub">{c.phone}</span></td></tr>
+        ))}</tbody>
+      </table> : null}
+      <p className="mc-note">People who emailed you and weren’t in your contacts, added in the last 30 days. New ones are added within a few minutes of their email arriving.</p>
+    </section>
+  )
+}
