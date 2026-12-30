@@ -12,7 +12,7 @@ const PUBLIC_PAGE_PREFIXES = ["/share/", "/sponsor/"]   // asset share links; sp
 // (webhook secret, signature, extension token, GPT action key) — keep these reachable.
 const SELF_AUTH = [
   "/api/linkedhelper-webhook",          // ?secret=  (fail-closed)
-  "/api/calendly-webhook",              // NOTE: does not verify Calendly's signature yet
+  "/api/calendly-webhook",              // Calendly signature (fail-closed)
   "/api/webhooks/resend",               // Svix signature (fail-closed)
   "/api/extension/",                    // x-extension-token (fail-closed)
   "/api/add-contact", "/api/add-note", "/api/calendar-availability", "/api/contact-context",
@@ -34,7 +34,7 @@ const CRON_BEARER = [
   "/api/scheduled-send", "/api/cron-health", "/api/sync-granola", "/api/provisors/poll-email",
   "/api/cron/cold-test-drip", "/api/events/send-invite", "/api/events/send-cold-invite",
   "/api/events/cold-test-status", "/api/campaigns/cold-test", "/api/health/run-job",
-  "/api/setup-calendly-webhook", "/api/setup-calendly",
+  "/api/setup-calendly-webhook",
 ]
 
 function matches(path, list) {
