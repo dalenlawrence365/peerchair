@@ -125,12 +125,7 @@ async function readFolders(account) {
       if (String(f["@odata.type"] || "").includes("mailSearchFolder")) continue  // a saved search, not a place
       const kind = kinds[f.id] || null
       const skip = skipped || NOT_MAIL.includes(kind)
-      // Deleted Items also holds thrown-away drafts, which were never sent and are not saved: leave them out of the count.
-      let drafts = 0
-      if (kind === "deleteditems" && f.totalItemCount) {
-        drafts = (await get(account, `${GRAPH}/mailFolders/${f.id}/messages?$filter=isDraft eq true&$count=true&$top=1&$select=id`))["@odata.count"] || 0
-      }
-      folders.push({ graph_id: f.id, name: f.displayName || "", parent_id: f.parentFolderId || null, kind, total_items: f.totalItemCount == null ? null : f.totalItemCount - drafts, skipped: skip })
+      folders.push({ graph_id: f.id, name: f.displayName || "", parent_id: f.parentFolderId || null, kind, total_items: f.totalItemCount ?? null, skipped: skip })
       if (f.childFolderCount) await walk(`${GRAPH}/mailFolders/${f.id}/childFolders?includeHiddenFolders=true&$top=100`, skip)
     }
   }
@@ -186,6 +181,25 @@ async function saveFolder(account, store, folder, deadline) {
     if (done) return { saved, done }
   }
   return { saved, done: false }
+}
+
+// Once a day, a second opinion: list each folder afresh, without the change feed, and compare it with what is saved.
+async function checkFolders(account, folders, deadline) {
+  const sb = serverClient()
+  const check = async (action, p = {}) => {
+    const { data, error } = await sb.rpc("outlook_check", { p_action: action, p: { account: account.id, ...p } })
+    if (error) throw new Error(`check ${action}: ${error.message}`)
+    return data
+  }
+  if (!(await check("due"))) return
+  for (const f of folders) {
+    if (Date.now() > deadline) return   // tried again on the next run
+    const live = await getAll(account, `${GRAPH}/mailFolders/${f.graph_id}/messages?$select=id,subject,receivedDateTime,isRead,isDraft&$top=500`)
+    const items = live.filter((m) => !m.isDraft)
+    await check("folder", { folder_id: f.graph_id, folder_name: f.name, drafts: live.length - items.length, items: clean(items.map((m) => ({
+      graph_id: m.id, subject: m.subject || null, received_at: m.receivedDateTime, is_read: m.isRead ?? null }))) })
+  }
+  await check("done")
 }
 
 async function saveAttachmentLists(account, store, deadline) {
@@ -265,6 +279,7 @@ async function saveAccount(account, deadline) {
       }
     }
     await saveAttachmentLists(account, store, deadline)
+    if (!out.foldersLeft) await checkFolders(account, folders, deadline)
   } catch (e) {
     out.problems.push(e.message)
   } finally {
