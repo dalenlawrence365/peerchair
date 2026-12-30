@@ -256,7 +256,9 @@ function Task({ j }) {
         {found.map(function (o, i) {
           const facts = [VERDICT[o.verdict], o.rating ? "Rated " + o.rating : null, o.shipping, o.returns].filter(Boolean).join(" · ")
           return (
-            <li key={i} style={{ background: T.bg, borderRadius: 8, padding: "12px 14px" }}>
+            <li key={i} style={{ background: T.bg, borderRadius: 8, padding: "12px 14px", display: "flex", gap: 16, alignItems: "flex-start" }}>
+              <Picture o={o} />
+              <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 14 }}>
                 <span style={{ fontSize: 14, fontWeight: 600 }}>{o.name}</span>
                 <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{o.price_usd != null ? money(o.price_usd) : "No price found"}</span>
@@ -270,6 +272,7 @@ function Task({ j }) {
               {o.why ? <div style={{ marginTop: 6 }}>{o.why}</div> : null}
               {o.watch_out ? <div style={{ marginTop: 4 }}><strong style={{ fontWeight: 600 }}>Watch out:</strong> {o.watch_out}</div> : null}
               {safeLink(o.url) ? <div style={{ marginTop: 8, fontSize: 14, fontWeight: 600 }}><ShopLink url={o.url}>{o.seller ? "View at " + o.seller : "View at the shop"}</ShopLink></div> : null}
+              </div>
             </li>
           )
         })}
@@ -278,6 +281,16 @@ function Task({ j }) {
       </div> : null}
     </div>
   )
+}
+
+// The product picture, which also opens the shop. Shows nothing if there isn't one or it won't load.
+function Picture({ o }) {
+  const [broken, setBroken] = useState(false)
+  if (broken || !/^https:\/\//i.test(o.image_url || "")) return null
+  const img = <img src={o.image_url} alt={o.name} loading="lazy" referrerPolicy="no-referrer" onError={function () { setBroken(true) }}
+    style={{ width: 160, height: 160, objectFit: "contain", background: "#fff", border: "1px solid " + T.border, borderRadius: 6, display: "block" }} />
+  const href = safeLink(o.url)
+  return <div style={{ flexShrink: 0 }}>{href ? <a href={href} target="_blank" rel="noopener noreferrer">{img}</a> : img}</div>
 }
 
 function Section({ title, children }) {
