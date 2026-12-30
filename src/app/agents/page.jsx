@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { T } from "@/lib/pipelineTheme"
 import TalkButton from "@/components/TalkButton"
+import TaskLinks from "@/components/TaskLinks"
 
 // Agents: a read-only org chart. Only titles show; clicking one opens its details below.
 
@@ -266,6 +267,8 @@ function Task({ j, onChanged }) {
       {looking ? <p style={{ margin: "8px 0 0" }}>Looking now. The new options show up here in a few minutes.</p> : null}
       {j.status === "failed" ? <p style={{ margin: "8px 0 0", color: T.danger }}>{j.problem || "This search didn't finish."}</p> : null}
       {j.status === "ready" && j.summary ? <p style={{ margin: "8px 0 0" }}>{j.summary}</p> : null}
+
+      <TaskLinks id={j.id} liked={j.liked} onChanged={onChanged} />
 
       <div style={{ marginTop: 12 }}>
         <TalkButton topic="purchasing" id={j.id} label="Talk about this" who="Purchasing Manager" opening="What would you like to change about this search?" onChanged={onChanged} />
