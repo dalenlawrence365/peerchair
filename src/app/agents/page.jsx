@@ -1,8 +1,8 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { T } from "@/lib/pipelineTheme"
 
-// Agents: a read-only look at every AI agent, its limits and its month so far.
+// Agents: a read-only org chart. Only titles show; clicking one opens its details below.
 
 const RULES = [
   { key: "on_its_own", label: "On its own" },
@@ -21,6 +21,8 @@ function when(ts) {
 export default function AgentsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(false)
+  const [openId, setOpenId] = useState(null)
+  const detailsRef = useRef(null)
 
   function load() {
     setError(false)
@@ -31,12 +33,16 @@ export default function AgentsPage() {
     }).catch(function () { setError(true) })
   }
   useEffect(load, [])
+  useEffect(function () {
+    if (openId && detailsRef.current) detailsRef.current.scrollIntoView({ block: "nearest" })
+  }, [openId])
 
-  const agents = (data && data.agents) || []
-  const waiting = (data && data.not_set_up) || []
+  const positions = (data && data.agents) || []
+  const picked = positions.find(function (p) { return p.id === openId })
 
   return (
-    <main style={{ padding: "26px 32px 64px", maxWidth: 1080 }}>
+    <main style={{ padding: "26px 32px 64px" }}>
+      <style>{CHART_CSS}</style>
       <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: -0.4, margin: "0 0 22px" }}>Agents</h1>
 
       {error ? (
@@ -48,22 +54,74 @@ export default function AgentsPage() {
         <div style={{ color: T.textSecondary }}>Loading agents…</div>
       ) : (
         <>
-          {agents.length === 0 ? <div style={{ color: T.textSecondary }}>No agent is set up yet.</div> : null}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 420px), 1fr))", gap: 16, alignItems: "start" }}>
-            {agents.map(function (a) { return <AgentCard key={a.id} a={a} /> })}
+          <div className="org">
+            <ul>
+              <li>
+                <div className="org-box org-top">Dalen</div>
+                <Branch nodes={buildTree(positions)} openId={openId} onPick={function (id) { setOpenId(id === openId ? null : id) }} />
+              </li>
+            </ul>
           </div>
-
-          {waiting.length > 0 ? (
-            <section style={{ marginTop: 34 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 600, margin: "0 0 8px" }}>Named, not set up yet</h2>
-              <div style={{ color: T.textSecondary }}>{waiting.map(function (w) { return w.title }).join(", ")}</div>
-            </section>
-          ) : null}
+          <div id="agent-details" ref={detailsRef} style={{ maxWidth: 560, margin: "28px auto 0" }}>
+            {picked ? <AgentCard a={picked} /> : null}
+          </div>
         </>
       )}
     </main>
   )
 }
+
+// Puts each position under the one it reports to. Anything without a boss on the chart
+// (or caught in a reporting loop) sits directly under Dalen, so nobody can go missing.
+function buildTree(positions) {
+  const placed = new Set()
+  function grow(p) {
+    placed.add(p.id)
+    return { ...p, children: positions.filter(function (c) { return c.reports_to === p.id && !placed.has(c.id) }).map(grow) }
+  }
+  const ids = new Set(positions.map(function (p) { return p.id }))
+  const top = positions.filter(function (p) { return !ids.has(p.reports_to) }).map(grow)
+  positions.forEach(function (p) { if (!placed.has(p.id)) top.push(grow(p)) })
+  return top
+}
+
+function Branch({ nodes, openId, onPick }) {
+  if (nodes.length === 0) return null
+  return (
+    <ul>
+      {nodes.map(function (n) {
+        const open = n.id === openId
+        return (
+          <li key={n.id}>
+            <button type="button" className="org-box" aria-expanded={open} aria-controls="agent-details" onClick={function () { onPick(n.id) }}>{n.title}</button>
+            <Branch nodes={n.children} openId={openId} onPick={onPick} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const LINE = "#cbd5e1"
+const CHART_CSS = `
+  .org { overflow-x: auto; padding: 4px 0 8px; }
+  .org ul { display: flex; justify-content: center; list-style: none; margin: 0; padding: 24px 0 0; position: relative; }
+  .org > ul { width: max-content; min-width: 100%; padding-top: 0; }
+  .org li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 24px 8px 0; }
+  .org > ul > li { padding-top: 0; }
+  .org li ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 24px; border-left: 1px solid ${LINE}; }
+  .org li li::before { content: ""; position: absolute; top: 0; left: 50%; height: 24px; border-left: 1px solid ${LINE}; }
+  .org li li::after { content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: 1px solid ${LINE}; }
+  .org li li:first-child::after { left: 50%; }
+  .org li li:last-child::after { right: 50%; }
+  .org-box { font: inherit; font-weight: 600; color: ${T.textPrimary}; background: ${T.cardBg}; border: 1px solid ${LINE};
+    border-radius: 8px; padding: 12px 18px; white-space: nowrap; }
+  button.org-box { cursor: pointer; }
+  button.org-box:hover { border-color: ${T.accent}; }
+  button.org-box:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
+  button.org-box[aria-expanded="true"] { border-color: ${T.accent}; background: #eff6ff; }
+  .org-top { background: ${T.sidebarBg}; border-color: ${T.sidebarBg}; color: #fff; }
+`
 
 function AgentCard({ a }) {
   const working = a.status === "active"
@@ -82,7 +140,7 @@ function AgentCard({ a }) {
         <span style={{
           fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 999, whiteSpace: "nowrap",
           background: working ? T.successBg : T.poolBg, color: working ? T.memberText : T.poolText,
-        }}>{working ? "Active" : "Not active yet"}</span>
+        }}>{working ? "Active" : "Not active"}</span>
       </div>
       {a.mission ? <p style={{ margin: "8px 0 0", color: T.textSecondary }}>{a.mission}</p> : null}
 
@@ -111,8 +169,8 @@ function AgentCard({ a }) {
         })}
       </Section>
 
-      {authority.length > 0 ? (
-        <Section title="What it may do">
+      <Section title="What it may do">
+          {authority.length === 0 ? <div style={{ color: T.textSecondary }}>Not decided yet.</div> : null}
           {RULES.map(function (r) {
             const rows = authority.filter(function (x) { return x.rule === r.key })
             if (rows.length === 0) return null
@@ -125,11 +183,10 @@ function AgentCard({ a }) {
               </Row>
             )
           })}
-        </Section>
-      ) : null}
+      </Section>
 
-      {access.length > 0 ? (
-        <Section title="What it may see">
+      <Section title="What it may see">
+          {access.length === 0 ? <div style={{ color: T.textSecondary }}>Not decided yet.</div> : null}
           {access.map(function (x, i) {
             return (
               <Row key={i} label={x.can_change ? "See and change" : x.can_view ? "See only" : "No access"}>
@@ -137,8 +194,7 @@ function AgentCard({ a }) {
               </Row>
             )
           })}
-        </Section>
-      ) : null}
+      </Section>
     </article>
   )
 }

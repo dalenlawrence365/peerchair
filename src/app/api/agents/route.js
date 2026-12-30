@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic"
 
 import { serverClient } from "@/lib/supabaseServer"
 
-// GET /api/agents -> { agents: [...], not_set_up: [...] }
+// GET /api/agents -> { agents: [...] }, one entry per position, set up or not
 //
 // Agents live in the walled-off `organization` schema, which PeerChair's keys cannot open.
 // The database function agents_overview is the only way in: it is read-only and returns
