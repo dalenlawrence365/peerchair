@@ -71,6 +71,10 @@ export default function AgentsPage() {
   )
 }
 
+// "Business" and "Personal" group the chart but are not jobs. They are stored as positions
+// with no AI budget and nobody in them, so they have no details to open.
+function isHeading(p) { return !p.status && Number(p.budget_usd) === 0 }
+
 // Puts each position under the one it reports to. Anything without a boss on the chart
 // (or caught in a reporting loop) sits directly under Dalen, so nobody can go missing.
 function buildTree(positions) {
@@ -93,7 +97,9 @@ function Branch({ nodes, openId, onPick }) {
         const open = n.id === openId
         return (
           <li key={n.id}>
-            <button type="button" className="org-box" aria-expanded={open} aria-controls="agent-details" onClick={function () { onPick(n.id) }}>{n.title}</button>
+            {isHeading(n)
+              ? <div className="org-box org-heading">{n.title}</div>
+              : <button type="button" className="org-box" aria-expanded={open} aria-controls="agent-details" onClick={function () { onPick(n.id) }}>{n.title}</button>}
             <Branch nodes={n.children} openId={openId} onPick={onPick} />
           </li>
         )
@@ -107,7 +113,7 @@ const CHART_CSS = `
   .org { overflow-x: auto; padding: 4px 0 8px; }
   .org ul { display: flex; justify-content: center; list-style: none; margin: 0; padding: 24px 0 0; position: relative; }
   .org > ul { width: max-content; min-width: 100%; padding-top: 0; }
-  .org li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 24px 8px 0; }
+  .org li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 24px 6px 0; }
   .org > ul > li { padding-top: 0; }
   .org li ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 24px; border-left: 1px solid ${LINE}; }
   .org li li::before { content: ""; position: absolute; top: 0; left: 50%; height: 24px; border-left: 1px solid ${LINE}; }
@@ -115,11 +121,13 @@ const CHART_CSS = `
   .org li li:first-child::after { left: 50%; }
   .org li li:last-child::after { right: 50%; }
   .org-box { font: inherit; font-weight: 600; color: ${T.textPrimary}; background: ${T.cardBg}; border: 1px solid ${LINE};
-    border-radius: 8px; padding: 12px 18px; white-space: nowrap; }
+    border-radius: 8px; padding: 10px 12px; width: 116px; box-sizing: border-box; min-height: 64px; line-height: 1.35; text-align: center;
+    display: flex; align-items: center; justify-content: center; }
   button.org-box { cursor: pointer; }
   button.org-box:hover { border-color: ${T.accent}; }
   button.org-box:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
   button.org-box[aria-expanded="true"] { border-color: ${T.accent}; background: #eff6ff; }
+  .org-heading { background: ${T.poolBg}; color: ${T.textSecondary}; }
   .org-top { background: ${T.sidebarBg}; border-color: ${T.sidebarBg}; color: #fff; }
 `
 
