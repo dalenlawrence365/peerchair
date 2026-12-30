@@ -9,7 +9,7 @@ Dalen Lawrence's operating tool for running CFO Circle Los Angeles: people/CRM, 
 ## Rules
 
 - Never send email, LinkedIn messages, or any other outreach without Dalen's explicit approval for that send.
-- Ask Dalen before pushing to `main`, deploying to production, or changing the database schema or data. Work on a branch and open a pull request.
+- Go straight to production for simple changes Dalen asked for: push to `main` and tell Dalen what changed. If they don't like it, it gets removed, so keep changes easy to undo (Dalen, 2026-12-30). Ask first only when a change is really complicated or its ramifications need a look, such as deleting data, or spending money Dalen doesn't expect.
 - Never commit API keys or secrets. They live in Vercel environment variables.
 - Check the live schema and current code before relying on a field or table name; don't trust older notes.
 - Dalen's latest explicit decision wins over older behavior. Flag conflicts before carrying old behavior into new code.
