@@ -4,6 +4,7 @@ import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { moveEmail, markRead } from "@/lib/emailMover"
 import { loadSignature, makeDraft } from "@/lib/emailDraft"
+import { copyPictures } from "@/lib/smallPicture"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -61,6 +62,13 @@ export async function GET(request) {
       }
       const state = await moveEmail(job, { accounts, graph: graphFetch, db })
       counts[state] = (counts[state] || 0) + 1
+    }
+    // Small copies of the contact pictures Dalen saved, for the card on Email Desk.
+    const people = Date.now() - started < 30000 ? await db("next_pictures") : null
+    if (people) {
+      const pictures = await copyPictures(people)
+      await db("pictures_done", { pictures })
+      counts.pictures = pictures.filter((x) => x.data).length
     }
   } catch (e) {
     await logCronRun("email-desk", "Could not move emails", [e.message])
