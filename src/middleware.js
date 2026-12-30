@@ -34,7 +34,7 @@ const CRON_BEARER = [
   "/api/scheduled-send", "/api/cron-health", "/api/sync-granola", "/api/provisors/poll-email",
   "/api/cron/cold-test-drip", "/api/cron/email-desk", "/api/events/send-invite", "/api/events/send-cold-invite",
   "/api/events/cold-test-status", "/api/campaigns/cold-test", "/api/health/run-job",
-  "/api/setup-calendly-webhook",
+  "/api/setup-calendly-webhook", "/api/cron/save-outlook",
 ]
 
 function matches(path, list) {
