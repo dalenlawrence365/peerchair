@@ -126,6 +126,7 @@ export default function ThreeThings({ personBase }) {
       <button className="tt-ghost tt-donehead" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>{showDone ? "▾" : "▸"} Completed · {done.length}</button>
       {showDone && done.slice(0, 200).map(t => <div className="tt-done" key={t.id}>
         <div><s>{t.title}</s><small>{[shortDate(t.completed_at), ...t.people.filter(p => p.person_id).map(p => p.name)].join(" · ")}</small></div>
+        {t.email_url && <a className="tt-email" href={t.email_url} target="_blank" rel="noopener">Email</a>}
         <button className="tt-ghost" onClick={() => h.pool(t)}>Restore</button>
       </div>)}
 
@@ -155,6 +156,7 @@ function Task({ t, h, children }) {
     <div className="tt-body">
       <button className="tt-title" title="Edit" onClick={() => setDraft({ title: t.title, details: t.details || "" })}>{t.title}</button>
       {t.details && <div className="tt-details">{t.details}</div>}
+      {t.email_url && <a className="tt-email" href={t.email_url} target="_blank" rel="noopener">Open the email</a>}
       <div className="tt-row">
         {t.people.map(p => p.person_id
           ? <span className="tt-person" key={p.link_id}><a href={h.personBase + p.person_id} title={p.company || undefined}>{p.name}</a>
@@ -230,6 +232,8 @@ const CSS = `
 .tt-title { background: none; border: 0; padding: 2px 0; text-align: left; font-size: 15px !important; font-weight: 500; color: ${T.textPrimary}; overflow-wrap: anywhere; }
 .tt-slot .tt-title { font-size: 17px !important; }
 .tt-details { color: ${T.textSecondary}; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tt-email { align-self: flex-start; color: ${T.accent}; font-size: 13px; font-weight: 600; padding: 4px 0; }
+.tt-done .tt-email { align-self: center; margin-left: auto; }
 .tt-check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid ${T.textTertiary}; background: none; padding: 0; display: grid; place-items: center; color: transparent; }
 .tt-check:hover { border-color: ${T.success}; color: ${T.success}; }
 .tt-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
