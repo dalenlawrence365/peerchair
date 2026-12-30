@@ -3,14 +3,15 @@ import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { moveEmail, markRead } from "@/lib/emailMover"
-import { sendReply } from "@/lib/emailReply"
+import { loadSignature, makeDraft } from "@/lib/emailDraft"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-// Every two minutes: send the replies Dalen pressed Send on, carry read and unread over
-// to Outlook, record what Dalen did in Outlook itself, then move the emails Dalen
-// archived or deleted on Email Desk. Nothing is sent that Dalen didn't press Send on.
+// Every minute: put the replies Dalen finished on Email Desk into Outlook Drafts, carry
+// read and unread over to Outlook, record what Dalen did in Outlook itself, then move the
+// emails Dalen archived or deleted on Email Desk. Nothing is ever sent from here: Dalen
+// presses Send in Outlook.
 // Quiet when there is nothing to do. The list and the records live in the email_desk schema.
 export async function GET(request) {
   if ((request.headers.get("authorization") || "") !== `Bearer ${cronSecret()}`) {
@@ -27,10 +28,17 @@ export async function GET(request) {
   const started = Date.now()
   try {
     while (Date.now() - started < 20000) {
-      const reply = await db("next_reply")
-      if (!reply) break
-      const state = "reply " + await sendReply(reply, { graph: graphFetch, db })
+      const job = await db("next_draft")
+      if (!job) break
+      const state = "reply " + await makeDraft(job, { graph: graphFetch, db })
       counts[state] = (counts[state] || 0) + 1
+    }
+    // Once per newly sent email with Dalen's signature: can the signature and its pictures be read?
+    const source = await db("signature")
+    if (source) {
+      const s = await loadSignature(source, { graph: graphFetch })
+      await db("signature_checked", { id: source.id, state: s.state, pictures: s.pictures.map((p) => ({ name: p.name, type: p.type, size: Math.round(p.bytes.length * 0.75) })) })
+      counts["signature " + s.state] = 1
     }
     while (Date.now() - started < 25000) {
       const job = await db("next_read")

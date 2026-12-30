@@ -42,7 +42,7 @@
     },
     {
       "path": "/api/cron/email-desk",
-      "schedule": "*/2 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/cron/save-outlook",
