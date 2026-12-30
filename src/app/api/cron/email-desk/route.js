@@ -2,14 +2,15 @@ import { cronSecret } from "@/lib/cronAuth"
 import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
-import { moveEmail } from "@/lib/emailMover"
+import { moveEmail, markRead } from "@/lib/emailMover"
 import { sendReply } from "@/lib/emailReply"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-// Every two minutes: send the replies Dalen pressed Send on, then move the emails
-// Dalen archived or deleted on Email Desk. Nothing is sent that Dalen didn't press Send on.
+// Every two minutes: send the replies Dalen pressed Send on, carry read and unread over
+// to Outlook, record what Dalen did in Outlook itself, then move the emails Dalen
+// archived or deleted on Email Desk. Nothing is sent that Dalen didn't press Send on.
 // Quiet when there is nothing to do. The list and the records live in the email_desk schema.
 export async function GET(request) {
   if ((request.headers.get("authorization") || "") !== `Bearer ${cronSecret()}`) {
@@ -31,6 +32,15 @@ export async function GET(request) {
       const state = "reply " + await sendReply(reply, { graph: graphFetch, db })
       counts[state] = (counts[state] || 0) + 1
     }
+    while (Date.now() - started < 25000) {
+      const job = await db("next_read")
+      if (!job) break
+      const state = "read " + await markRead(job, { graph: graphFetch, db })
+      counts[state] = (counts[state] || 0) + 1
+    }
+    // What Dalen did directly in Outlook: off the desk, and recorded.
+    const { changed } = await db("sync")
+    if (changed) counts["from outlook"] = changed
     let accounts = null
     while (Date.now() - started < 35000) {
       const job = await db("next")

@@ -63,21 +63,22 @@ async function findCopies(job, accounts, graph) {
 
 export async function moveEmail(job, { accounts, graph, db }) {
   const finish = (state, problem) => db("finish", { id: job.id, place: job.place, state, problem: problem || null }).then(() => state)
-  const move = async (account, id, place) => {
+  // Ids that come from the email store are Outlook's permanent ones, and have to be asked for as such.
+  const move = async (account, id, place, immutable) => {
     const res = await graph(`${ME}/messages/${encodeURIComponent(id)}/move`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", ...(immutable ? { Prefer: 'IdType="ImmutableId"' } : {}) },
       body: JSON.stringify({ destinationId: FOLDER[place] }),
     }, account)
     if (res.status === 404) return false
     if (!res.ok) throw new Error(`${LABEL[account] || account}: Outlook answered ${res.status} to the move`)
     const moved = await res.json()
-    await db("moved_copy", { id: job.id, account, old_id: id, new_id: moved.id, place })
+    await db("moved_copy", { id: job.id, account, old_id: id, new_id: moved.id, place, immutable: !!immutable })
     return true
   }
   try {
     // Copies already moved earlier: bring them back, or on to the other folder.
     let lost = 0
-    for (const c of job.copies) if (!(await move(c.account, c.id, job.place))) lost++
+    for (const c of job.copies) if (!(await move(c.account, c.id, job.place, c.immutable))) lost++
     if (job.place === "inbox") return finish(lost ? "failed" : "done", lost ? "It is no longer where it was put, so it could not be brought back." : null)
 
     const found = await findCopies(job, accounts, graph)
@@ -97,4 +98,20 @@ export async function moveEmail(job, { accounts, graph, db }) {
   } catch (e) {
     return finish("retry", String(e.message).slice(0, 300))
   }
+}
+
+// Carries read or unread, as Dalen set it on Email Desk, to every copy of the email.
+export async function markRead(job, { graph, db }) {
+  let problem = null
+  for (const c of job.copies) {
+    try {
+      const res = await graph(`${ME}/messages/${encodeURIComponent(c.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", Prefer: 'IdType="ImmutableId"' },
+        body: JSON.stringify({ isRead: job.read }),
+      }, c.account)
+      if (!res.ok && res.status !== 404) problem = `${LABEL[c.account] || c.account}: Outlook answered ${res.status}`
+    } catch (e) { problem = String(e.message).slice(0, 300) }
+  }
+  await db("read_done", { id: job.id, set_at: job.set_at, problem })
+  return problem ? "not marked" : "marked"
 }
