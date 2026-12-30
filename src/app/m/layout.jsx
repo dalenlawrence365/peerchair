@@ -11,6 +11,7 @@ import { T, FONT_FAMILY } from "@/lib/pipelineTheme"
 const TABS = [
   { href: "/m/todos", label: "To-dos", icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" },
   { href: "/m/admit", label: "Admit", icon: "M5 13l4 4L19 7" },
+  { href: "/cash", label: "Cash", icon: "M12 3v18M16.5 7.5C16 6 14.2 5.2 12 5.2c-2.6 0-4.5 1.2-4.5 3.2 0 4.6 9.2 2.2 9.2 7 0 2.1-2 3.4-4.7 3.4-2.4 0-4.3-1-4.8-2.8" },
   { href: "/m/people", label: "People", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM4 21v-1a6 6 0 0112 0v1" },
 ]
 

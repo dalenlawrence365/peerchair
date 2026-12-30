@@ -14,6 +14,7 @@ const NAV = [
     { label: "Notifications",   href: "/notifications",         matches: function(p){ return p.startsWith("/notifications") } },
     { label: "Dashboard",       href: "/dashboard",        matches: function(p){ return p === "/" || p === "/dashboard" } },
     { label: "Agents",          href: "/agents",           matches: function(p){ return p.startsWith("/agents") } },
+    { label: "Morning cash",    href: "/cash",             matches: function(p){ return p.startsWith("/cash") } },
     { label: "CFO Pipeline",    href: "/pipeline/cfo/prospect", matches: function(p){ return p.startsWith("/pipeline/cfo") } },
     { label: "CFO outreach",    href: "/cfo-metrics",           matches: function(p){ return p.startsWith("/cfo-metrics") } },
     { label: "Site traffic",    href: "/traffic",               matches: function(p){ return p.startsWith("/traffic") } },
