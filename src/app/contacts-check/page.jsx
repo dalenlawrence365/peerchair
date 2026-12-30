@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react"
 import AppSidebar from "@/components/AppSidebar"
 import { REPORT_CSS } from "@/lib/reportStyles"
+import { T } from "@/lib/pipelineTheme"
 
 // Contacts that may be the same person. Nothing is merged until Dalen confirms it here.
 // Below that: people PeerChair added by itself because they emailed.
@@ -9,6 +10,9 @@ import { REPORT_CSS } from "@/lib/reportStyles"
 const CSS = `
 .cc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; overflow-wrap: anywhere; }
 .cc-two a, .mc td a { color: inherit; font-weight: 600; }
+.cc-keeps { margin-top: 14px; padding-top: 12px; border-top: 1px solid ${T.border}; font-size: 14px; overflow-wrap: anywhere; }
+.cc-keeps > * { display: block; }
+.cc-keeps em { font-style: normal; color: ${T.textSecondary}; font-size: 13px; }
 .mc .cc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 `
 const key = (p) => p.a.id + p.b.id
@@ -96,13 +100,27 @@ function Pair({ p, reload }) {
     <section className="mc-card">
       <p className="mc-sub">{p.reason}</p>
       <div className="cc-two"><Person c={p.a} /><Person c={p.b} /></div>
+      <Keeps k={p.keeps} />
       <div className="cc-btns">
         {state === "ask" ? <><button type="button" onClick={() => act("merge")}>Yes, merge them</button><button type="button" onClick={() => setState("")}>Cancel</button></>
           : <><button type="button" disabled={state === "busy"} onClick={() => setState("ask")}>Same person</button><button type="button" disabled={state === "busy"} onClick={() => act("different")}>Different people</button></>}
       </div>
-      {state === "ask" ? <p className="mc-note">They become one contact with both sets of details and history. There’s no undo button for this.</p> : null}
+      {state === "ask" ? <p className="mc-note">They become one contact with the details above and both histories. There’s no undo button for this.</p> : null}
       {error ? <p className="mc-note neg">{error}</p> : null}
     </section>
+  )
+}
+
+// What the combined contact ends up with; the database decides (intake.choose), this only shows it.
+function Keeps({ k }) {
+  if (!k) return null
+  const rows = [["Title", k.title, "title"], ["Company", k.company], ["Phone", k.phone, "phone"], ["Mobile", k.mobile], ["Location", k.location, "location"]].filter((r) => r[1])
+  return (
+    <div className="cc-keeps">
+      <b>If you combine them</b>
+      {rows.map(([label, value, field]) => <span key={label}>{label}: {value}{k.email.includes(field) ? <em> from their own email</em> : null}</span>)}
+      {k.left ? <span className="mc-sub">Kept in the notes: {k.left}</span> : null}
+    </div>
   )
 }
 
