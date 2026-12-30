@@ -177,6 +177,7 @@ function AgentCard({ a, onChanged }) {
         <div aria-hidden="true" style={{ height: 6, borderRadius: 999, background: T.borderSoft, marginTop: 6, overflow: "hidden" }}>
           <div style={{ width: pct + "%", height: "100%", background: over ? T.danger : T.accent }} />
         </div>
+        <a href="/spend" style={{ display: "inline-block", marginTop: 6, fontSize: 13, color: T.accent, textUnderlineOffset: 3 }}>See all AI spending</a>
         {a.runs_without_cost > 0 ? (
           <div style={{ fontSize: 12, color: T.textSecondary, marginTop: 5 }}>
             {a.runs_without_cost} {a.runs_without_cost === 1 ? "entry has" : "entries have"} no cost recorded, so the total may be low.

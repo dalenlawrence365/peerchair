@@ -68,7 +68,7 @@ export async function middleware(req) {
   if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   const url = req.nextUrl.clone()
   url.pathname = "/"
-  url.search = path === "/cash" ? "?next=/cash" : ""   // opened from the phone's home screen: come back after signing in
+  url.search = path === "/cash" || path === "/spend" ? "?next=" + path : ""   // opened from the phone's home screen: come back after signing in
   return NextResponse.redirect(url)
 }
 

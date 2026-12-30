@@ -6,6 +6,7 @@ import { cronSecret as cronSecretValue } from "@/lib/cronAuth"
 import { createClient } from '@supabase/supabase-js'
 import { serverClient } from "@/lib/supabaseServer"
 import { logCronRun } from "@/lib/cron-audit"
+import { paidFetch } from "@/lib/paidCalls"
 
 
 export async function GET(request) {
@@ -128,7 +129,7 @@ export async function GET(request) {
 
 async function sendAlert(subject, body) {
   try {
-    await fetch('https://api.resend.com/emails', {
+    await paidFetch('alert_email', 'https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

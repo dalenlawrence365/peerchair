@@ -11,9 +11,10 @@ export default function Home() {
   const [checking, setChecking] = useState(true)
 
   // Phone-width screens land on the mobile surface; desktop on the full dashboard.
-  // The one page that brings you back after signing in is the cash report.
+  // The two report pages bring you back to them after signing in.
   function dest() {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('next') === '/cash') return '/cash'
+    const next = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('next')
+    if (next === '/cash' || next === '/spend') return next
     return (typeof window !== 'undefined' && window.innerWidth < 768) ? '/m' : '/dashboard'
   }
 

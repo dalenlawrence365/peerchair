@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
 import { serverClient } from "@/lib/supabaseServer"
+import { paidFetch } from "@/lib/paidCalls"
 
 // POST /api/people/[id]/clean-note  { text } -> { note }
 //
@@ -55,7 +56,7 @@ Respond with ONLY valid JSON, no other text, in exactly this shape:
 
   let aiRes
   try {
-    aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+    aiRes = await paidFetch("clean_note", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicKey },
       body: JSON.stringify({ model: MODEL, max_tokens: 700, messages: [{ role: "user", content: prompt }] }),

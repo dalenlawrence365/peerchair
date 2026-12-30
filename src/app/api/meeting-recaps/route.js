@@ -3,6 +3,7 @@ export const maxDuration = 60
 
 import { serverClient } from "@/lib/supabaseServer"
 import { WARNING_TAGS } from "@/lib/warningTags"
+import { paidFetch } from "@/lib/paidCalls"
 
 // POST /api/meeting-recaps   { raw_text, person_ids:[...], occurred_at?, meeting_type?, meeting_id? }  -> { meeting_recap }
 //
@@ -83,7 +84,7 @@ export async function POST(request) {
 
   let aiRes
   try {
-    aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+    aiRes = await paidFetch("meeting_recap", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicKey },
       body: JSON.stringify({ model: MODEL, max_tokens: 6000, messages: [{ role: "user", content: prompt }] }),

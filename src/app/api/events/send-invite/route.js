@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
 import { renderHappyHourHtml } from "@/lib/happyHourEmail"
+import { paidFetch } from "@/lib/paidCalls"
 
 /* Per-recipient event-invite sender (Nov 17 workshop and future events).
 
@@ -82,7 +83,7 @@ async function getToken(sb, personId) {
 }
 
 async function resendBatch(items) {
-  const res = await fetch("https://api.resend.com/emails/batch", {
+  const res = await paidFetch("event_invite_email", "https://api.resend.com/emails/batch", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.RESEND_API_KEY },
     body: JSON.stringify(items),

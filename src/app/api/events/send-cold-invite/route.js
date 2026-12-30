@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
 import { renderColdInviteHtml, coldSubject } from "@/lib/coldInviteEmail"
 import { renderWorkshopInviteHtml, workshopSubject } from "@/lib/workshopInviteEmail"
+import { paidFetch } from "@/lib/paidCalls"
 
 /* COLD-TEST invite sender (happy hour). Separate from /api/events/send-invite on
    purpose: that route only ever mails explicit opt-ins (email_consent='subscribed');
@@ -57,7 +58,7 @@ async function getToken(sb, personId) {
 }
 
 async function resendBatch(items) {
-  const res = await fetch("https://api.resend.com/emails/batch", {
+  const res = await paidFetch("cold_invite_email", "https://api.resend.com/emails/batch", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.RESEND_API_KEY },
     body: JSON.stringify(items),

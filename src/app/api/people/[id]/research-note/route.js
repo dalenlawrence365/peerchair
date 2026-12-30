@@ -3,6 +3,7 @@ export const maxDuration = 60
 
 import { serverClient } from "@/lib/supabaseServer"
 import { splitNarrativeAndMeta, insertParsedNote, insertRawNote } from "@/lib/researchNoteStore"
+import { paidFetch } from "@/lib/paidCalls"
 
 // POST /api/people/[id]/research-note   { raw_text }  -> { note }
 // GET  /api/people/[id]/research-note                 -> { notes }
@@ -95,7 +96,7 @@ export async function POST(request, { params }) {
   // still long, so leave real headroom rather than risk another cutoff.
   let aiRes
   try {
-    aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+    aiRes = await paidFetch("research_note", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicKey },
       body: JSON.stringify({ model: MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }] }),

@@ -8,6 +8,7 @@ import { upsertOutlookContact } from "@/lib/outlookContacts"
 import { SENDER_CONTEXT } from "@/lib/dalenContext"
 import { WARNING_TAGS } from "@/lib/warningTags"
 import { getNamedLinksLines, getPersonEventLinksLines, PERSON_EVENT_LINK_RULE } from "@/lib/draftLinksContext"
+import { paidFetch } from "@/lib/paidCalls"
 
 // POST /api/people/[id]/draft-email
 //
@@ -217,7 +218,7 @@ Respond with ONLY valid JSON, no other text, in exactly this shape:
 
     let aiRes
     try {
-      aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+      aiRes = await paidFetch("draft_email", "https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": anthropicKey },
         body: JSON.stringify({ model: MODEL, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }),

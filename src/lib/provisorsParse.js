@@ -1,4 +1,5 @@
 import { matchPerson } from "@/lib/provisorsIngest"
+import { paidFetch } from "@/lib/paidCalls"
 
 // Shared ProVisors roster INTAKE core — the single source of truth for turning a
 // roster PDF (base64) into a PENDING review batch. Used by:
@@ -73,7 +74,7 @@ export async function parseAndStageRoster(sb, { pdf_base64, filename = null, sou
   }
 
   // 1) Extract structured records via Claude
-  const aResp = await fetch("https://api.anthropic.com/v1/messages", {
+  const aResp = await paidFetch("roster_read", "https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({

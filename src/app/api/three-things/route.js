@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 45
 
 import { serverClient } from "@/lib/supabaseServer"
+import { paidFetch } from "@/lib/paidCalls"
 
 // Three Things is Dalen's one to-do list (2026-12-30). It is its own app (Mac app and
 // phone Shortcuts) in the walled-off `three_things` schema; PeerChair shows the same tasks.
@@ -61,7 +62,7 @@ Reply with only JSON: {"tasks":[{"title":"...","details":"...","people":["..."]}
 
 async function tidy(text) {
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const r = await paidFetch("capture_task", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": process.env.ANTHROPIC_API_KEY || "" },
       body: JSON.stringify({ model: MODEL, max_tokens: 1500, system: PROMPT, messages: [{ role: "user", content: `Note:\n"""${text}"""` }] }),

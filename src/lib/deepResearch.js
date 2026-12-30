@@ -1,4 +1,5 @@
 import { splitNarrativeAndMeta, insertParsedNote, insertRawNote } from "@/lib/researchNoteStore"
+import { paidFetch } from "@/lib/paidCalls"
 
 // Core CFO Circle Prospect Research Protocol runner, extracted so it can be
 // called two ways: synchronously from the "Run deep research" button
@@ -313,8 +314,8 @@ PART 2 — immediately after the narrative, on its own, a fenced code block star
 Do not write any text after the closing \`\`\` of that code block.`
 
   const call = useAnthropic
-    ? await callAnthropic(apiKey, prompt, maxSearches)
-    : await callPerplexity(apiKey, prompt, maxSearches)
+    ? await callAnthropic("cfo_full_research", apiKey, prompt, maxSearches)
+    : await callPerplexity("cfo_full_research", apiKey, prompt, maxSearches)
   if (!call.ok) return call
   const { raw, truncated, searchesUsed, tokenUsage, sources, costUsd } = call
 
@@ -353,11 +354,11 @@ Do not write any text after the closing \`\`\` of that code block.`
 const RETRYABLE_STATUSES = [429, 500, 502, 503, 529]
 const MAX_ATTEMPTS = 3
 
-async function postWithRetry(url, headers, body, label) {
+async function postWithRetry(type, url, headers, body, label) {
   let res
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      res = await fetch(url, { method: "POST", headers, body })
+      res = await paidFetch(type, url, { method: "POST", headers, body })
     } catch (e) {
       if (attempt === MAX_ATTEMPTS) return { ok: false, status: 500, error: label + " request failed: " + (e.message || e) }
       await new Promise(function (r) { setTimeout(r, attempt * 2000) })
@@ -382,7 +383,7 @@ async function postWithRetry(url, headers, body, label) {
 
 // Claude path (RESEARCH_PROVIDER=anthropic). Unchanged behavior from before
 // the Perplexity switch.
-async function callAnthropic(apiKey, prompt, maxSearches, maxOutputTokens) {
+async function callAnthropic(type, apiKey, prompt, maxSearches, maxOutputTokens) {
   const body = JSON.stringify({
     model: MODEL,
     max_tokens: maxOutputTokens || RESEARCH_MAX_OUTPUT_TOKENS,
@@ -394,7 +395,7 @@ async function callAnthropic(apiKey, prompt, maxSearches, maxOutputTokens) {
       user_location: { type: "approximate", city: "Los Angeles", region: "California", country: "US" },
     }],
   })
-  const r = await postWithRetry("https://api.anthropic.com/v1/messages",
+  const r = await postWithRetry(type, "https://api.anthropic.com/v1/messages",
     { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": apiKey }, body, "Anthropic")
   if (!r.ok) return r
   const data = await r.res.json()
@@ -425,7 +426,7 @@ async function callAnthropic(apiKey, prompt, maxSearches, maxOutputTokens) {
 // https://docs.perplexity.ai/api-reference/agent-post
 // max_steps caps how many search/think rounds the agent can take, which is
 // the closest equivalent to Anthropic's web_search max_uses.
-async function callPerplexity(apiKey, prompt, maxSearches, maxOutputTokens) {
+async function callPerplexity(type, apiKey, prompt, maxSearches, maxOutputTokens) {
   const body = JSON.stringify({
     model: PERPLEXITY_MODEL,
     input: prompt,
@@ -436,7 +437,7 @@ async function callPerplexity(apiKey, prompt, maxSearches, maxOutputTokens) {
       user_location: { city: "Los Angeles", region: "California", country: "US" },
     }],
   })
-  const r = await postWithRetry("https://api.perplexity.ai/v1/agent",
+  const r = await postWithRetry(type, "https://api.perplexity.ai/v1/agent",
     { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey }, body, "Perplexity")
   if (!r.ok) return r
   const data = await r.res.json()
@@ -575,8 +576,8 @@ export async function runQuickCheck(sb, id, opts = {}) {
 
   const prompt = quickPrompt(ctx)
   const call = ctx.useAnthropic
-    ? await callAnthropic(ctx.apiKey, prompt, 2, QUICK_MAX_OUTPUT_TOKENS)
-    : await callPerplexity(ctx.apiKey, prompt, QUICK_MAX_STEPS, QUICK_MAX_OUTPUT_TOKENS)
+    ? await callAnthropic("cfo_quick_check", ctx.apiKey, prompt, 2, QUICK_MAX_OUTPUT_TOKENS)
+    : await callPerplexity("cfo_quick_check", ctx.apiKey, prompt, QUICK_MAX_STEPS, QUICK_MAX_OUTPUT_TOKENS)
   if (!call.ok) return call
 
   const { narrative: rawNarrative, meta } = splitNarrativeAndMeta(call.raw)

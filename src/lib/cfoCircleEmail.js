@@ -4,6 +4,8 @@
 // event roster's "Decline — CFOs-only note" action (/api/events/attendees), so
 // the copy and branding live in exactly one place.
 
+import { paidFetch } from "@/lib/paidCalls"
+
 export const SITE = process.env.NEXT_PUBLIC_EVENT_SITE_URL || "https://la-cfo.com"
 export const PC = "https://www.peerchair.com"
 export const FROM = "Dalen Lawrence <events@la-cfo.com>"
@@ -22,7 +24,7 @@ export async function getToken(sb, personId) {
 
 export async function sendResend(payload) {
   try {
-    const res = await fetch("https://api.resend.com/emails", {
+    const res = await paidFetch("cfo_circle_email", "https://api.resend.com/emails", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.RESEND_API_KEY },
       body: JSON.stringify(payload),

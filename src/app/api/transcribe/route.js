@@ -3,6 +3,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { serverClient } from "@/lib/supabaseServer"
+import { paidFetch } from "@/lib/paidCalls"
 
 export async function POST(request) {
   const OPENAI_KEY = process.env.OPENAI_API_KEY
@@ -38,10 +39,11 @@ export async function POST(request) {
     const whisperForm = new FormData()
     whisperForm.append('file', audio, 'recording.webm')
     whisperForm.append('model', 'whisper-1')
+    whisperForm.append('response_format', 'verbose_json')   // adds the length, which is what it is billed by
     whisperForm.append('language', 'en')
     whisperForm.append('prompt', 'CFO Circle, Stalliant, DigitalOcean, Calendly, Supabase, PeerChair, Sales Navigator, LinkedIn, Los Angeles, Dalen Lawrence')
 
-    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    const res = await paidFetch('transcribe', 'https://api.openai.com/v1/audio/transcriptions', {
       method:  'POST',
       headers: { 'Authorization': 'Bearer ' + OPENAI_KEY },
       body:    whisperForm

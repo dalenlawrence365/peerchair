@@ -1,4 +1,5 @@
 import { serverClient } from "@/lib/supabaseServer"
+import { paidFetch } from "@/lib/paidCalls"
 // PeerChair Notification Service
 // Sends alerts via Resend email (SMS via Twilio when A2P registration completes)
 
@@ -25,7 +26,7 @@ export async function sendAlert(subject, message, html, opts = {}) {
   if (!apiKey || !to) { console.error('Resend not configured'); return false }
 
   try {
-    const res = await fetch('https://api.resend.com/emails', {
+    const res = await paidFetch('alert_email', 'https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + apiKey,

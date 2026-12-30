@@ -13,6 +13,7 @@ Dalen Lawrence's operating tool for running CFO Circle Los Angeles: people/CRM, 
 - Never commit API keys or secrets. They live in Vercel environment variables.
 - Check the live schema and current code before relying on a field or table name; don't trust older notes.
 - Dalen's latest explicit decision wins over older behavior. Flag conflicts before carrying old behavior into new code.
+- Every call to a service that costs money (Anthropic, OpenAI, Perplexity, Resend and any new one) goes through `paidFetch(type, url, options)` in `src/lib/paidCalls.js`, so its cost shows on `/spend` under the right position. Only calls that log their own cost elsewhere (the Purchasing Manager, `/api/talk`) are exempt.
 - Keep AI costs in mind: the automatic deep research on new LinkedIn connections is off for cost and stays off unless Dalen says otherwise.
 
 ## Before you work on these areas

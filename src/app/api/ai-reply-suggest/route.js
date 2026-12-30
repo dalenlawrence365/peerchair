@@ -1,6 +1,8 @@
 // AI Reply Suggest — uses Haiku with full thread context
 // Fast, cheap, context-aware
 
+import { paidFetch } from "@/lib/paidCalls"
+
 export async function POST(request) {
   try {
     var body = await request.json()
@@ -50,7 +52,7 @@ Calendly link: ${calendly}`
             ? `${firstName} (${title} at ${company}) replied warmly: "${lastMessage}"\nWrite a brief reply and invite them to grab 15 minutes: ${calendly}`
             : `${firstName} (${title} at ${company}) replied: "${lastMessage}"\nWrite a brief friendly reply and invite them to grab 15 minutes: ${calendly}`
 
-    var res = await fetch("https://api.anthropic.com/v1/messages", {
+    var res = await paidFetch("suggest_reply", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": key },
       body: JSON.stringify({
