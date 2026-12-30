@@ -39,6 +39,10 @@
     {
       "path": "/api/cron/cold-test-drip",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/email-desk",
+      "schedule": "*/2 * * * *"
     }
   ]
 }

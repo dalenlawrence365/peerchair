@@ -43,8 +43,11 @@ const FULL_SCOPES = [
   "https://graph.microsoft.com/Contacts.ReadWrite",
   "https://graph.microsoft.com/Calendars.Read",
 ]
-const READ_ONLY_SCOPES = [
+// ReadWrite is for moving an email out of the inbox from Email Desk. No Mail.Send:
+// PeerChair never sends from CFO Circle.
+const NO_SEND_SCOPES = [
   "https://graph.microsoft.com/Mail.Read",
+  "https://graph.microsoft.com/Mail.ReadWrite",
   "https://graph.microsoft.com/Calendars.Read",
 ]
 
@@ -52,8 +55,8 @@ const READ_ONLY_SCOPES = [
 // microsoft_tokens, keyed by id.
 //
 // The first is the primary: every send, draft and contact write uses it, because
-// it is the default for getAccessToken() and graphFetch(). The others are only
-// ever read, and ask Microsoft for read-only permission.
+// it is the default for getAccessToken() and graphFetch(). The others never send.
+// Email Desk may move their mail to Archive or Deleted Items (src/lib/emailMover.js).
 //
 // CFO Circle is a different Microsoft organization from CFO SoCal, so its sign-in
 // goes through its own tenant. It uses the same app registration unless
@@ -75,7 +78,7 @@ export const MICROSOFT_ACCOUNTS = [
     id: "cfo-circle",
     label: "CFO Circle",
     email: "dalen.lawrence@cfo-circle.com",
-    scopes: READ_ONLY_SCOPES,
+    scopes: NO_SEND_SCOPES,
     credentials: () => ({
       tenantId: process.env.AZURE_CFO_CIRCLE_TENANT_ID || "f9831f73-8025-4968-ba66-def14660b82f",
       clientId: process.env.AZURE_CFO_CIRCLE_CLIENT_ID || process.env.AZURE_CLIENT_ID,
@@ -90,6 +93,13 @@ export const OWN_EMAILS = new Set(MICROSOFT_ACCOUNTS.map((a) => a.email))
 
 export function microsoftAccount(id) {
   return MICROSOFT_ACCOUNTS.find((a) => a.id === (id || PRIMARY_ACCOUNT)) || null
+}
+
+// What a saved sign-in was actually granted. A refresh may only ask for that: asking
+// for a permission added to the list above since then fails until Dalen reconnects.
+function grantedScopes(account, row) {
+  const granted = String(row.scope || "").split(/\s+/).filter((s) => s.startsWith("https://graph.microsoft.com/"))
+  return granted.length ? granted : account.scopes
 }
 
 // Accounts to read from: the primary always (so a missing sign-in still raises
@@ -138,7 +148,7 @@ export async function getAccessToken(opts = {}) {
       body: new URLSearchParams({
         client_id:clientId, client_secret:clientSecret,
         refresh_token:row.refresh_token, grant_type:"refresh_token",
-        scope:[...account.scopes, "offline_access"].join(" ")
+        scope:[...grantedScopes(account, row), "offline_access"].join(" ")
       })
     }
   )
