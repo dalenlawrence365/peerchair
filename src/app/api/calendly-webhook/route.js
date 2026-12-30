@@ -68,11 +68,8 @@ const formatStart = (startTime) => startTime
 
 export async function POST(request) {
   const raw = await request.text()
-  const signature = request.headers.get("calendly-webhook-signature")
-  if (!verifyCalendly(raw, signature)) {
-    // TEMPORARY, until the signed subscription is confirmed live: unsigned messages still pass.
-    if (signature) return json({ error: "bad signature" }, 401)
-    console.warn("Calendly webhook: unsigned message accepted during changeover")
+  if (!verifyCalendly(raw, request.headers.get("calendly-webhook-signature"))) {
+    return json({ error: "bad signature" }, 401)
   }
 
   let body

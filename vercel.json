@@ -34,7 +34,7 @@
     },
     {
       "path": "/api/setup-calendly-webhook",
-      "schedule": "*/5 * * * *"
+      "schedule": "20 * * * *"
     },
     {
       "path": "/api/cron/cold-test-drip",
