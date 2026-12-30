@@ -9,6 +9,8 @@ import { REPORT_CSS } from "@/lib/reportStyles"
 const SINCE = "December 30, 2026"   // the day every paid call began recording itself
 const SHADES = [["#f1f5f9", T.textSecondary], ["#dbeafe", T.textPrimary], ["#93c5fd", T.textPrimary], ["#2563eb", "#ffffff"], ["#1e3a8a", "#ffffff"]]
 
+const PLAN = "Claude plan"
+
 const usd = (v) => v == null ? "not known" : v > 0 && v < 0.01 ? "under 1¢" : "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const count = (n, one) => Number(n).toLocaleString("en-US") + " " + one + (Number(n) === 1 ? "" : "s")
 const tokens = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1000 ? Math.round(n / 1000) + "K" : String(n)
@@ -143,7 +145,10 @@ function Bar({ part, of }) {
 // The last 30 days, shaded by how many tokens were used. Tokens the AI only re-read are left out of
 // the shading: they are most of the count, cost about a twentieth as much, and would hide the pattern.
 function Calendar({ days, updated }) {
-  const size = (d) => d.app_new + (d.plan_new || 0)
+  const [only, setOnly] = useState("")
+  const services = [...new Set(days.flatMap((d) => (d.services || []).map((s) => s.service)))].sort()
+  const part = (d) => (d.services || []).find((s) => s.service === only)
+  const size = (d) => !only ? d.app_new + (d.plan_new || 0) : only === PLAN ? d.plan_new || 0 : (part(d) || { new: 0 }).new
   const max = Math.max(...days.map(size), 1)
   const [open, setOpen] = useState(() => days.reduce((a, d) => size(d) > size(a) ? d : a, days[0]).day)
   const shade = (d) => size(d) ? Math.min(4, 1 + Math.floor(size(d) / max * 4)) : 0
@@ -152,6 +157,9 @@ function Calendar({ days, updated }) {
   return (
     <section className="mc-card">
       <h2>Tokens per day, last 30 days</h2>
+      <div className="sp-pick" role="group" aria-label="Service">
+        {["", PLAN, ...services].map((s) => <button key={s} type="button" aria-pressed={only === s} onClick={() => setOnly(s)}>{s || "All"}</button>)}
+      </div>
       <div className="sp-cal">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((w) => <span key={w} className="sp-wd">{w}</span>)}
         {Array.from({ length: blanks }, (_, i) => <span key={i} />)}
@@ -168,11 +176,11 @@ function Calendar({ days, updated }) {
 
       <div className="sp-detail" aria-live="polite">
         <h3>{date(d.day, { weekday: "long", month: "long", day: "numeric" })}</h3>
-        {d.plan_new != null ? <p>Building in Claude: <b>{tokens(d.plan_new)}</b> tokens, plus {tokens(d.plan_read)} re-read. At pay-per-use prices that would have been about {usd(d.plan_value)}; your plan covers it. {d.plan_note}</p> : null}
-        {d.app_calls ? <p>The app’s own calls: <b>{tokens(d.app_new)}</b> tokens in {count(d.app_calls, "call")}, costing {usd(d.app_cost)}.</p> : null}
-        {d.plan_new == null && !d.app_calls ? <p>Nothing recorded. That doesn’t mean nothing was used.</p> : null}
+        {d.plan_new != null && (!only || only === PLAN) ? <p>Building in Claude: <b>{tokens(d.plan_new)}</b> tokens, plus {tokens(d.plan_read)} re-read. At pay-per-use prices that would have been about {usd(d.plan_value)}; your plan covers it. {d.plan_note}</p> : null}
+        {(d.services || []).filter((s) => !only || s.service === only).map((s) => <p key={s.service}>{s.service}: <b>{tokens(s.new)}</b> tokens in {count(s.calls, "call")}, costing {usd(s.cost)}.</p>)}
+        {!size(d) && !(only ? part(d) : d.app_calls) ? <p>Nothing recorded. That doesn’t mean nothing was used.</p> : null}
       </div>
-      <p className="mc-note">Counts the app’s own calls and Claude’s work in this project’s threads. It leaves out your other Claude chats and projects, the scheduled jobs and ChatGPT, because no daily count of those is available here.
+      <p className="mc-note">Counts the app’s own calls and Claude’s work in this project’s threads. It leaves out your other Claude chats and projects, the scheduled jobs and ChatGPT: those accounts show how much of the plan’s limit is used, not tokens per day.
         {updated ? " The Claude part was last read " + la(updated, { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) + " and doesn’t update by itself yet." : ""}</p>
     </section>
   )
@@ -180,6 +188,9 @@ function Calendar({ days, updated }) {
 
 const CSS = `
 .sp-month { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid ${T.border}; background: ${T.cardBg}; color: ${T.textPrimary}; }
+.sp-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.mc .sp-pick button { font-size: 14px; padding: 6px 12px; }
+.mc .sp-pick button[aria-pressed="true"] { background: ${T.textPrimary}; border-color: ${T.textPrimary}; color: #ffffff; }
 .sp-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .sp-wd { font-size: 12px; color: ${T.textSecondary}; text-align: center; }
 .mc button.sp-day { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-height: 52px; padding: 5px 6px; border: 0; border-radius: 6px; line-height: 1.2; text-align: left; font-variant-numeric: tabular-nums; }
