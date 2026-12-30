@@ -11,15 +11,17 @@ const CSS = `
 .cc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; overflow-wrap: anywhere; }
 .cc-two a, .mc td a { color: inherit; font-weight: 600; }
 .cc-keeps { margin-top: 14px; padding-top: 12px; border-top: 1px solid ${T.border}; font-size: 14px; overflow-wrap: anywhere; }
-.cc-keeps > * { display: block; }
+.cc-keeps > :not(.cc-btns) { display: block; }
+.cc-keeps > a { color: inherit; font-weight: 600; }
 .cc-keeps em { font-style: normal; color: ${T.textSecondary}; font-size: 13px; }
 .mc .cc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 `
 const key = (p) => p.a.id + p.b.id
 const day = (s) => new Date(s).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", year: "numeric" })
 
-async function settle(action, p) {
-  const res = await fetch("/api/contacts-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, a: p.a.id, b: p.b.id }) })
+const settle = (action, p) => post({ action, a: p.a.id, b: p.b.id })
+async function post(body) {
+  const res = await fetch("/api/contacts-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "That wasn’t saved. Try again.")
 }
 
@@ -52,6 +54,7 @@ export default function ContactsCheckPage() {
           {clear.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
           {unsure.length ? <h2>Less certain: only the name matches</h2> : null}
           {unsure.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
+          {d.differences.length ? <Differences list={d.differences} reload={load} /> : null}
           <Added list={d.added} />
         </>}
       </main>
@@ -132,6 +135,40 @@ function Person({ c }) {
       {c.linkedin ? <span className="mc-sub"><a href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></span> : null}
       <span className="mc-sub">{c.history ? c.history + (c.history === 1 ? " message" : " messages") + " on record" : "No messages on record"}. Added {day(c.added)}.</span>
     </div>
+  )
+}
+
+// What is in someone's own email has priority, but a value Dalen may have set is only replaced after asking.
+function Differences({ list, reload }) {
+  const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState(false)
+  const [error, setError] = useState("")
+  async function go(action, ids) {
+    setBusy(true); setError("")
+    try { await post({ action, ids }); await reload(); setAsk(false) } catch (e) { setError(e.message) }
+    setBusy(false)
+  }
+  return (
+    <section className="mc-card">
+      <h2>Different in their email</h2>
+      <p>What you have isn’t what they put in their own email. You may have set yours yourself, so nothing changes until you choose. Your old value is saved either way.</p>
+      <div className="cc-btns">
+        {ask ? <><button type="button" disabled={busy} onClick={() => go("use", list.map((x) => x.id))}>Yes, use their email for all {list.length}</button><button type="button" disabled={busy} onClick={() => setAsk(false)}>Cancel</button></>
+          : <button type="button" disabled={busy} onClick={() => setAsk(true)}>Use their email for all {list.length}</button>}
+      </div>
+      {error ? <p className="mc-note neg">{error}</p> : null}
+      {list.map((x) => (
+        <div key={x.id} className="cc-keeps">
+          <a href={"/people/" + x.person}>{x.name}</a>
+          <span>You have: {x.old}</span>
+          <span>Their email: <b>{x.new}</b></span>
+          <div className="cc-btns">
+            <button type="button" disabled={busy} onClick={() => go("use", [x.id])}>Use their email</button>
+            <button type="button" disabled={busy} onClick={() => go("keep", [x.id])}>Keep mine</button>
+          </div>
+        </div>
+      ))}
+    </section>
   )
 }
 
