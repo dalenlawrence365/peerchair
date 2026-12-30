@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
 import { T } from "@/lib/pipelineTheme"
+import TalkButton from "@/components/TalkButton"
 
 // Agents: a read-only org chart. Only titles show; clicking one opens its details below.
 
@@ -40,6 +41,16 @@ export default function AgentsPage() {
   const positions = (data && data.agents) || []
   const picked = positions.find(function (p) { return p.id === openId })
 
+  // While a search is running, look for its results every 15 seconds.
+  const searching = positions.some(function (p) { return (p.research || []).some(isLooking) })
+  useEffect(function () {
+    if (!searching) return
+    const t = setInterval(function () {
+      fetch("/api/agents").then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (d) setData(d) }).catch(function () {})
+    }, 15000)
+    return function () { clearInterval(t) }
+  }, [searching])
+
   return (
     <main style={{ padding: "26px 32px 64px" }}>
       <style>{CHART_CSS}</style>
@@ -63,7 +74,7 @@ export default function AgentsPage() {
             </ul>
           </div>
           <div id="agent-details" ref={detailsRef} style={{ maxWidth: 680, margin: "28px auto 0" }}>
-            {picked ? <AgentCard key={picked.id} a={picked} /> : null}
+            {picked ? <AgentCard key={picked.id} a={picked} onChanged={load} /> : null}
           </div>
         </>
       )}
@@ -135,7 +146,7 @@ const CHART_CSS = `
   .org-top { background: ${T.sidebarBg}; border-color: ${T.sidebarBg}; color: #fff; }
 `
 
-function AgentCard({ a }) {
+function AgentCard({ a, onChanged }) {
   const working = a.status === "active"
   const budget = Number(a.budget_usd) || 0
   const spent = Number(a.spent_usd) || 0
@@ -173,7 +184,7 @@ function AgentCard({ a }) {
       </div>
 
       <Section title="Tasks">
-        {research.length === 0 ? <div style={{ color: T.textSecondary }}>No tasks yet.</div> : research.map(function (j) { return <Task key={j.id} j={j} /> })}
+        {research.length === 0 ? <div style={{ color: T.textSecondary }}>No tasks yet.</div> : research.map(function (j) { return <Task key={j.id} j={j} onChanged={onChanged} /> })}
       </Section>
 
       <Section title="What it has done lately">
@@ -228,10 +239,13 @@ function ShopLink({ url, children }) {
 }
 
 // One thing the agent was asked to look for. Click it to see the options from its latest search.
-function Task({ j }) {
+function isLooking(j) { return j.status === "waiting" || j.status === "working" }
+
+function Task({ j, onChanged }) {
   const ex = j.example || {}
   const found = j.found || []
-  const looking = j.status === "waiting" || j.status === "working"
+  const looking = isLooking(j)
+  const title = (j.request || "").split(/(?<=[.!?])\s|\n/)[0]   // a refined request starts with its short name
   const [open, setOpen] = useState(false)
   const state = looking ? "Looking now" : j.status === "failed" ? "Didn't finish"
     : found.length === 1 ? "1 option" : found.length + " options"
@@ -239,7 +253,7 @@ function Task({ j }) {
     <div style={{ border: "1px solid " + T.border, borderRadius: 8, marginBottom: 8 }}>
       <button type="button" className="task" aria-expanded={open} onClick={function () { setOpen(!open) }}>
         <span aria-hidden="true" style={{ color: T.textSecondary }}>{open ? "▾" : "▸"}</span>
-        <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{j.request || ex.name || "Search"}</span>
+        <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{title || ex.name || "Search"}</span>
         <span style={{ color: j.status === "failed" ? T.danger : T.textSecondary, whiteSpace: "nowrap" }}>{state}</span>
       </button>
       {open ? <div style={{ padding: "0 14px 14px" }}>
@@ -248,9 +262,14 @@ function Task({ j }) {
           Your example: <ShopLink url={j.example_url}>{ex.name || "open it"}</ShopLink>{ex.price != null ? ", " + money(ex.price) : ""}
         </div>
       ) : null}
-      {looking ? <p style={{ margin: "8px 0 0" }}>Looking now. Refresh in a few minutes.</p> : null}
+      {j.request && j.request !== title ? <div style={{ color: T.textSecondary, marginTop: 2 }}>Looking for: {j.request}</div> : null}
+      {looking ? <p style={{ margin: "8px 0 0" }}>Looking now. The new options show up here in a few minutes.</p> : null}
       {j.status === "failed" ? <p style={{ margin: "8px 0 0", color: T.danger }}>{j.problem || "This search didn't finish."}</p> : null}
       {j.status === "ready" && j.summary ? <p style={{ margin: "8px 0 0" }}>{j.summary}</p> : null}
+
+      <div style={{ marginTop: 12 }}>
+        <TalkButton topic="purchasing" id={j.id} label="Talk about this" who="Purchasing Manager" opening="What would you like to change about this search?" onChanged={onChanged} />
+      </div>
 
       <ol style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 10 }}>
         {found.map(function (o, i) {
