@@ -62,8 +62,8 @@ export default function AgentsPage() {
               </li>
             </ul>
           </div>
-          <div id="agent-details" ref={detailsRef} style={{ maxWidth: 560, margin: "28px auto 0" }}>
-            {picked ? <AgentCard a={picked} /> : null}
+          <div id="agent-details" ref={detailsRef} style={{ maxWidth: 680, margin: "28px auto 0" }}>
+            {picked ? <AgentCard key={picked.id} a={picked} /> : null}
           </div>
         </>
       )}
@@ -128,6 +128,10 @@ const CHART_CSS = `
   button.org-box:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
   button.org-box[aria-expanded="true"] { border-color: ${T.accent}; background: #eff6ff; }
   .org-heading { background: ${T.poolBg}; color: ${T.textSecondary}; }
+  .task { font: inherit; font-size: 14px; color: ${T.textPrimary}; text-align: left; background: none; border: 0; border-radius: 8px;
+    width: 100%; display: flex; gap: 10px; align-items: baseline; padding: 11px 14px; cursor: pointer; }
+  .task:hover { background: ${T.bg}; }
+  .task:focus-visible { outline: 2px solid ${T.accent}; }
   .org-top { background: ${T.sidebarBg}; border-color: ${T.sidebarBg}; color: #fff; }
 `
 
@@ -140,6 +144,7 @@ function AgentCard({ a }) {
   const access = a.access || []
   const authority = a.authority || []
   const activity = a.activity || []
+  const research = a.research || []
 
   return (
     <article style={{ background: T.cardBg, border: "1px solid " + T.border, borderRadius: 10, padding: "18px 20px", overflowWrap: "anywhere" }}>
@@ -166,6 +171,10 @@ function AgentCard({ a }) {
           </div>
         ) : null}
       </div>
+
+      <Section title="Tasks">
+        {research.length === 0 ? <div style={{ color: T.textSecondary }}>No tasks yet.</div> : research.map(function (j) { return <Task key={j.id} j={j} /> })}
+      </Section>
 
       <Section title="What it has done lately">
         {activity.length === 0 ? <div style={{ color: T.textSecondary }}>Nothing yet.</div> : activity.map(function (x, i) {
@@ -204,6 +213,70 @@ function AgentCard({ a }) {
           })}
       </Section>
     </article>
+  )
+}
+
+const VERDICT = { better: "Better", similar: "Similar", cheaper: "Cheaper" }
+
+function safeLink(u) { return /^https?:\/\//i.test(u || "") ? u : null }
+
+function ShopLink({ url, children }) {
+  const href = safeLink(url)
+  return href
+    ? <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, textUnderlineOffset: 3 }}>{children}</a>
+    : <span>{children}</span>
+}
+
+// One thing the agent was asked to look for. Click it to see the options from its latest search.
+function Task({ j }) {
+  const ex = j.example || {}
+  const found = j.found || []
+  const looking = j.status === "waiting" || j.status === "working"
+  const [open, setOpen] = useState(false)
+  const state = looking ? "Looking now" : j.status === "failed" ? "Didn't finish"
+    : found.length === 1 ? "1 option" : found.length + " options"
+  return (
+    <div style={{ border: "1px solid " + T.border, borderRadius: 8, marginBottom: 8 }}>
+      <button type="button" className="task" aria-expanded={open} onClick={function () { setOpen(!open) }}>
+        <span aria-hidden="true" style={{ color: T.textSecondary }}>{open ? "▾" : "▸"}</span>
+        <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{j.request || ex.name || "Search"}</span>
+        <span style={{ color: j.status === "failed" ? T.danger : T.textSecondary, whiteSpace: "nowrap" }}>{state}</span>
+      </button>
+      {open ? <div style={{ padding: "0 14px 14px" }}>
+      {ex.name || safeLink(j.example_url) ? (
+        <div style={{ color: T.textSecondary, marginTop: 2 }}>
+          Your example: <ShopLink url={j.example_url}>{ex.name || "open it"}</ShopLink>{ex.price != null ? ", " + money(ex.price) : ""}
+        </div>
+      ) : null}
+      {looking ? <p style={{ margin: "8px 0 0" }}>Looking now. Refresh in a few minutes.</p> : null}
+      {j.status === "failed" ? <p style={{ margin: "8px 0 0", color: T.danger }}>{j.problem || "This search didn't finish."}</p> : null}
+      {j.status === "ready" && j.summary ? <p style={{ margin: "8px 0 0" }}>{j.summary}</p> : null}
+
+      <ol style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 10 }}>
+        {found.map(function (o, i) {
+          const facts = [VERDICT[o.verdict], o.rating ? "Rated " + o.rating : null, o.shipping, o.returns].filter(Boolean).join(" · ")
+          return (
+            <li key={i} style={{ background: T.bg, borderRadius: 8, padding: "12px 14px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 14 }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{o.name}</span>
+                <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{o.price_usd != null ? money(o.price_usd) : "No price found"}</span>
+              </div>
+              {o.price_usd != null ? (
+                <div style={{ marginTop: 2, color: o.price_confirmed ? T.memberText : "#92400e" }}>
+                  {o.price_confirmed ? "Price confirmed on the shop's page" : "Price not confirmed, so check it on the shop's page"}
+                </div>
+              ) : null}
+              {facts ? <div style={{ marginTop: 2, color: T.textSecondary }}>{facts}</div> : null}
+              {o.why ? <div style={{ marginTop: 6 }}>{o.why}</div> : null}
+              {o.watch_out ? <div style={{ marginTop: 4 }}><strong style={{ fontWeight: 600 }}>Watch out:</strong> {o.watch_out}</div> : null}
+              {safeLink(o.url) ? <div style={{ marginTop: 8, fontSize: 14, fontWeight: 600 }}><ShopLink url={o.url}>{o.seller ? "View at " + o.seller : "View at the shop"}</ShopLink></div> : null}
+            </li>
+          )
+        })}
+      </ol>
+      {j.checked_at ? <div style={{ marginTop: 6, fontSize: 12, color: T.textSecondary }}>Checked {when(j.checked_at)}</div> : null}
+      </div> : null}
+    </div>
   )
 }
 
