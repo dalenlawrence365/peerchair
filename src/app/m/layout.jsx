@@ -9,6 +9,7 @@ import { T, FONT_FAMILY } from "@/lib/pipelineTheme"
    one media query: everything else is inline-styled and can't take breakpoints. */
 
 const TABS = [
+  { href: "/m/todos", label: "To-dos", icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" },
   { href: "/m/admit", label: "Admit", icon: "M5 13l4 4L19 7" },
   { href: "/m/people", label: "People", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM4 21v-1a6 6 0 0112 0v1" },
 ]
