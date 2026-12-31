@@ -27,12 +27,25 @@ export async function GET(request, { params }) {
   if (pErr) return Response.json({ error: pErr.message }, { status: 500 })
   if (!person) return Response.json({ error: "Person not found" }, { status: 404 })
 
-  // Communications — latest 50, matched by person_id
-  const { data: comms } = await sb.from("communications")
-    .select("id, occurred_at, direction, channel, body, step_label, source, subject, meeting_recap_id")
-    .eq("person_id", id)
-    .order("occurred_at", { ascending: false })
-    .limit(50)
+  // Communications — latest 50 that aren't emails, plus logged emails. Every saved Outlook email comes from
+  // the outlook store instead (sent and received, also from before they were a contact); a logged email is
+  // only used when the store doesn't have it, such as one deleted from Outlook before the store existed.
+  const commCols = "id, occurred_at, direction, channel, body, step_label, source, subject, meeting_recap_id"
+  const [otherRes, mailRes, storeRes] = await Promise.all([
+    sb.from("communications").select(commCols).eq("person_id", id).neq("channel", "email").order("occurred_at", { ascending: false }).limit(50),
+    sb.from("communications").select(commCols).eq("person_id", id).eq("channel", "email").order("occurred_at", { ascending: false }).limit(500),
+    sb.rpc("person_outlook_emails", { p_person: id }),
+  ])
+  if (storeRes.error) console.error("person_outlook_emails:", storeRes.error.message)
+  const stored = storeRes.data || []
+  const out = function (d) { return d === "OUT" || d === "outbound" }
+  const logged = (mailRes.data || []).filter(function (c) {
+    const t = new Date(c.occurred_at).getTime()
+    return !stored.some(function (m) { return m.direction !== "other" && out(m.direction) === out(c.direction) && Math.abs(new Date(m.occurred_at).getTime() - t) < 120000 })
+  })
+  const comms = (otherRes.data || []).concat(logged, stored.filter(function (m) { return m.direction !== "other" }))
+    .sort(function (a, b) { return new Date(b.occurred_at) - new Date(a.occurred_at) })
+  const copiedEmails = stored.filter(function (m) { return m.direction === "other" })
 
   // Tags — only active (not removed)
   const { data: statusTags } = await sb.from("person_status_tags")
@@ -240,7 +253,8 @@ export async function GET(request, { params }) {
     groups,
     troika_master_of,
     meetings,
-    communications: comms || [],
+    communications: comms,
+    copied_emails: copiedEmails,
     status_tags: statusTags || [],
     event_statuses: eventStatuses,
     action_tags: actionTags || [],

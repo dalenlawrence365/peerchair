@@ -10,6 +10,7 @@ import DraftEmailCard from "@/components/DraftEmailCard"
 import DraftDMCard from "@/components/DraftDMCard"
 import ResearchNoteCard from "@/components/ResearchNoteCard"
 import MeetingsCard from "@/components/MeetingsCard"
+import PersonEmails from "@/components/PersonEmails"
 import { scoreColor } from "@/lib/cfoScores"
 import { TIER_COLORS } from "@/lib/warmthScore"
 import { SOURCES, SOURCE_KEY, sourceLabel, sourceWeight } from "@/lib/firmoSources"
@@ -788,6 +789,7 @@ export default function PersonProfile() {
         { key: "tags", label: "Tags & Activity" },
         { key: "todos", label: "To-dos" },
         { key: "timeline", label: "Timeline" },
+        { key: "emails", label: "Emails" },
         ...((p.roles || []).includes("cfo") ? [{ key: "fitcall", label: "Fit Call" }] : []),
         ...(p.provisors_member ? [{ key: "groups", label: "Groups" }] : []),
         ...(p.provisors_member ? [{ key: "meetings", label: "ProVisors Meetings" }] : []),
@@ -1131,6 +1133,12 @@ export default function PersonProfile() {
       </div>
       )}
 
+      {/* TAB: Emails — every saved email with this person, sent and received */}
+      {tab === "emails" && (
+        <PersonEmails name={p.first_name || p.full_name || "them"} copied={data.copied_emails || []}
+          emails={data.communications.concat(data.touches || []).filter(function(c){ return timelineType(c) === "email" })} />
+      )}
+
       {/* TAB: Timeline — LinkedIn thread snapshot + activity log */}
       {tab === "timeline" && (<>
       {/* Communications timeline */}
@@ -1433,7 +1441,7 @@ function AboutBlock({ text }) {
 
 function TabBar({ active, onSelect, tabs }) {
   return (
-    <div style={{ display: "flex", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.border }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.border }}>
       {tabs.map(function(t){
         const on = active === t.key
         return (
