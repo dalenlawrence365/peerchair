@@ -118,7 +118,7 @@ function Pair({ p, reload }) {
         {state === "ask" ? <><button type="button" onClick={() => act("merge")}>Yes, merge them</button><button type="button" onClick={() => setState("")}>Cancel</button></>
           : <><button type="button" disabled={state === "busy"} onClick={() => setState("ask")}>Same person</button><button type="button" disabled={state === "busy"} onClick={() => act("different")}>Different people</button></>}
       </div>
-      {state === "ask" ? <p className="mc-note">They become one contact with the details above and both histories. There’s no undo button for this.</p> : null}
+      {state === "ask" ? <p className="mc-note">They become one contact: the older profile, plus anything only the newer one has, with the details above and both histories. There’s no undo button for this.</p> : null}
       {error ? <p className="mc-note neg">{error}</p> : null}
     </section>
   )
@@ -127,7 +127,7 @@ function Pair({ p, reload }) {
 // What the combined contact ends up with; the database decides (intake.choose), this only shows it.
 function Keeps({ k }) {
   if (!k) return null
-  const rows = [["Title", k.title, "title"], ["Company", k.company], ["Phone", k.phone, "phone"], ["Mobile", k.mobile], ["Location", k.location, "location"]].filter((r) => r[1])
+  const rows = [["Name", k.name], ["Title", k.title, "title"], ["Company", k.company], ["Phone", k.phone, "phone"], ["Mobile", k.mobile], ["Location", k.location, "location"]].filter((r) => r[1])
   return (
     <div className="cc-keeps">
       <b>If you combine them</b>
