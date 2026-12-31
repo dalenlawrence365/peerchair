@@ -5,6 +5,8 @@ import Link from "next/link"
 import { T } from "@/lib/pipelineTheme"
 import Avatar from "@/components/Avatar"
 import ProfileTodoCard from "@/components/ProfileTodoCard"
+import CompanyAddresses from "@/components/CompanyAddresses"
+import PersonEmails from "@/components/PersonEmails"
 
 // ─── Taxonomy ─────────────────────────────────────────────────────────────────
 
@@ -262,6 +264,7 @@ export default function CompanyDetailPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [saveState, setSaveState] = useState("idle") // idle | saving | saved
+  const [mail, setMail] = useState(null) // the company's own addresses and their emails
   const [adding, setAdding] = useState(false)
   const [nc, setNc] = useState({ full_name: "", linkedin_url: "", role: "sponsor_contact" })
   const [addBusy, setAddBusy] = useState(false)
@@ -277,6 +280,9 @@ export default function CompanyDetailPage() {
   }, [id])
 
   useEffect(() => { reload() }, [reload])
+  useEffect(() => {
+    fetch(`/api/company-contacts?company=${id}`, { cache: "no-store" }).then(r => r.json()).then(d => setMail(d.error ? { error: true } : d)).catch(() => setMail({ error: true }))
+  }, [id])
 
   // PATCH the company with one or more fields
   async function patchCompany(patch) {
@@ -376,13 +382,14 @@ export default function CompanyDetailPage() {
 
   const co = data.company
   const backStage = co.sponsor_state || "pool"
+  const sponsor = co.is_sponsor || !!co.sponsor_state
 
   return (
     <main style={{ padding: "26px 32px 80px", maxWidth: 1000 }}>
       {/* Back link */}
-      <Link href={`/pipeline/sponsor/${backStage}`}
+      <Link href={sponsor ? `/pipeline/sponsor/${backStage}` : "/company-contacts"}
         style={{ display: "inline-block", fontSize: 12, color: T.textTertiary, textDecoration: "none", marginBottom: 18 }}>
-        ← Sponsor Pipeline · {STAGE_LABEL[backStage]}
+        {sponsor ? "← Sponsor Pipeline · " + STAGE_LABEL[backStage] : "← Company contacts"}
       </Link>
 
       {/* Header — name + stage pill + save indicator */}
@@ -392,15 +399,15 @@ export default function CompanyDetailPage() {
           placeholder="Untitled company"
           onSave={name => patchCompany({ name })}
         />
-        <StageDropdown
+        {sponsor && <StageDropdown
           value={co.sponsor_state || "pool"}
           onChange={s => patchCompany({ sponsor_state: s })}
-        />
+        />}
         <SaveIndicator state={saveState} />
       </div>
 
       {/* Top metadata row */}
-      <div style={{
+      {!sponsor ? <div style={{ height: 20 }} /> : <div style={{
         display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center",
         marginBottom: 28, marginTop: 14,
       }}>
@@ -415,7 +422,17 @@ export default function CompanyDetailPage() {
         <FieldLabel text="Hosting type" />
         <SimpleDropdown value={co.hosting_type} options={HOSTING_TYPE_OPTIONS} placeholder="TBD"
           onChange={v => patchCompany({ hosting_type: v })} />
-      </div>
+      </div>}
+
+      {/* Addresses the company emails from */}
+      {mail?.error && <div style={{ color: T.danger, marginBottom: 20 }}>This company’s emails didn’t load. Refresh to try again.</div>}
+      {mail?.addresses?.length > 0 && (
+        <Section title={`Email addresses · ${mail.addresses.length}`}>
+          <div style={{ background: "white", border: "1px solid " + T.border, borderRadius: 8, padding: "0 16px" }}>
+            <CompanyAddresses list={mail.addresses} />
+          </div>
+        </Section>
+      )}
 
       {/* Notes */}
       <Section title="Notes">
@@ -499,6 +516,13 @@ export default function CompanyDetailPage() {
           </div>
         )}
       </Section>
+
+      {mail?.addresses?.length > 0 && (
+        <Section title={`Emails · ${mail.emails.total}`}>
+          {mail.emails.total > mail.emails.list.length && <p style={{ fontSize: 13, color: T.textSecondary, margin: "0 0 10px" }}>The newest {mail.emails.list.length} are shown.</p>}
+          <PersonEmails name={co.name} emails={mail.emails.list} copied={[]} />
+        </Section>
+      )}
     </main>
   )
 }

@@ -14,7 +14,7 @@ export default function Home() {
   // The two report pages bring you back to them after signing in.
   function dest() {
     const next = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('next')
-    if (next === '/cash' || next === '/spend' || next === '/contacts-check') return next
+    if (next === '/cash' || next === '/spend' || next === '/contacts-check' || next === '/company-contacts') return next
     return (typeof window !== 'undefined' && window.innerWidth < 768) ? '/m' : '/dashboard'
   }
 

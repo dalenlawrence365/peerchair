@@ -24,7 +24,7 @@ export default function PersonCompanyPicker({ value, onSelect, placeholder = "Se
         const d = await r.json()
         const merged = [
           ...((d.contacts  || []).map(p => ({ kind: "person",  id: p.id, name: p.name, subtitle: [p.title, p.company].filter(Boolean).join(" · ") }))),
-          ...((d.companies || []).map(c => ({ kind: "company", id: c.id, name: c.name, subtitle: c.type || c.sponsor_type || "Company" }))),
+          ...((d.companies || []).filter(c => c.id).map(c => ({ kind: "company", id: c.id, name: c.name, subtitle: c.type || c.sponsor_type || "Company" }))),
         ]
         setResults(merged); setOpen(true); setFocusIdx(merged.length > 0 ? 0 : -1)
       } catch (e) { /* ignore — UI just stays empty */ }

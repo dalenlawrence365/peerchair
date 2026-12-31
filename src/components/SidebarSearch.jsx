@@ -50,7 +50,7 @@ export default function SidebarSearch() {
 
   function routeFor(r) {
     if (r.kind === "person") return `/people/${r.id}`
-    if (r.kind === "company") return `/companies/${r.id}`
+    if (r.kind === "company") return r.id ? `/companies/${r.id}` : `/company-contacts?q=${encodeURIComponent(r.name)}`
     return null
   }
 
@@ -90,7 +90,7 @@ export default function SidebarSearch() {
         onChange={function(e){ setQ(e.target.value); setOpen(true) }}
         onFocus={function(){ if (q.trim().length >= 2) setOpen(true) }}
         onKeyDown={onKeyDown}
-        placeholder="Find a person…"
+        placeholder="Find a person or company…"
         style={{
           width: "100%", padding: "8px 12px",
           fontSize: 13, fontFamily: "inherit",
@@ -117,7 +117,7 @@ export default function SidebarSearch() {
             const badge = typeBadge(r)
             const active = i === focusIdx
             return (
-              <div key={r.kind + ":" + r.id}
+              <div key={r.kind + ":" + (r.id || r.name)}
                 onMouseEnter={function(){ setFocusIdx(i) }}
                 onClick={function(){ selectResult(r) }}
                 style={{
@@ -135,7 +135,7 @@ export default function SidebarSearch() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
                   <div style={{ fontSize: 11, color: "#666", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {[r.title, r.company, r.stage].filter(Boolean).join(" · ")}
+                    {[r.title, r.company, r.stage, r.address].filter(Boolean).join(" · ")}
                   </div>
                 </div>
               </div>

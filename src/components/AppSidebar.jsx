@@ -17,6 +17,7 @@ const NAV = [
     { label: "Morning cash",    href: "/cash",             matches: function(p){ return p.startsWith("/cash") } },
     { label: "AI spending",     href: "/spend",            matches: function(p){ return p.startsWith("/spend") } },
     { label: "Contacts check",  href: "/contacts-check",   matches: function(p){ return p.startsWith("/contacts-check") } },
+    { label: "Company contacts", href: "/company-contacts", matches: function(p){ return p.startsWith("/company-contacts") } },
     { label: "CFO Pipeline",    href: "/pipeline/cfo/prospect", matches: function(p){ return p.startsWith("/pipeline/cfo") } },
     { label: "CFO outreach",    href: "/cfo-metrics",           matches: function(p){ return p.startsWith("/cfo-metrics") } },
     { label: "Site traffic",    href: "/traffic",               matches: function(p){ return p.startsWith("/traffic") } },

@@ -26,6 +26,14 @@ export async function GET(request) {
     contacts = data
     problems.push(...(data.problems || []).map((p) => `contacts: ${p}`))
   } catch (e) { problems.push(`contacts: ${e.message}`) }
+  // Senders who aren't people are filed under their company (schema company_mail; no AI).
+  let companies = null
+  try {
+    const { data, error } = await serverClient().rpc("company_contacts", { p_action: "run", p: {} })
+    if (error) throw new Error(error.message)
+    companies = data
+    problems.push(...(data.problems || []).map((p) => `company contacts: ${p}`))
+  } catch (e) { problems.push(`company contacts: ${e.message}`) }
   // Last, so that nothing above waits for it.
   let acg = null
   try {
@@ -51,5 +59,5 @@ export async function GET(request) {
   if (problems.length || saved > 0 || acg?.results.length || added.length || new Date().getUTCMinutes() < 5) {
     await logCronRun("save-outlook", results.map((r) => r.busy ? `${r.account}: still running` : `${r.account}: emails=${r.emails || 0} events=${r.events || 0} folders left=${r.foldersLeft ?? "?"}`).join("; ") + (contacts && !contacts.busy ? `; contacts added=${contacts.added} linked=${contacts.linked} filled=${contacts.filled}` : "") + (acg?.results.length ? `; ACG 101: ${acg.results.map((r) => r.state + (r.archived ? "+archived" : "")).join(", ")}` : "") + (added.length ? `; calendar: ${added.map((r) => r.state).join(", ")}` : ""), problems.slice(0, 5))
   }
-  return Response.json({ results, contacts, acg, added })
+  return Response.json({ results, contacts, companies, acg, added })
 }

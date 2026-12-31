@@ -29,12 +29,13 @@ export async function GET(_request, { params }) {
     .order("is_primary", { ascending: false })
     .order("label", { ascending: true })
 
-  // Contacts (people linked via company_id and sponsor_contact role)
-  const { data: contacts } = await sb
+  // Contacts (people linked via company_id; at a sponsor firm, only its sponsor contacts)
+  let people = sb
     .from("people")
     .select("id, full_name, first_name, last_name, title, email, linkedin_url, avatar_url, last_meaningful_touch, next_action_date, sponsor_state")
     .eq("company_id", id)
-    .contains("roles", ["sponsor_contact"])
+  if (company.is_sponsor) people = people.contains("roles", ["sponsor_contact"])
+  const { data: contacts } = await people
     .order("last_meaningful_touch", { ascending: false, nullsFirst: false })
 
   return Response.json({

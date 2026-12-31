@@ -78,7 +78,7 @@ export async function GET(request) {
   // people whose real surname isn't in first/last/full name (their LinkedIn
   // "last name" field is a credential like "CPA"/"MBA", e.g. full_name "Phil
   // CPA" for /in/philoseas) are still findable by their actual name.
-  const [{ data: peopleRaw }, { data: companies }] = await Promise.all([
+  const [{ data: peopleRaw }, { data: sponsors }, { data: senders, error: sendersError }] = await Promise.all([
     sb.from("people")
       .select("id, first_name, last_name, full_name, title, company, email, roles, cfo_state, sponsor_state, referral_state, avatar_url, linkedin_url")
       .or(`full_name.ilike.%${safe}%,first_name.ilike.%${safe}%,last_name.ilike.%${safe}%,company.ilike.%${safe}%,email.ilike.%${safe}%,linkedin_url.ilike.%${safe}%`)
@@ -87,8 +87,11 @@ export async function GET(request) {
       .select("id, name, sponsor_type, is_sponsor")
       .ilike("name", `%${safe}%`)
       .eq("is_sponsor", true)
-      .limit(4)
+      .limit(4),
+    // Companies that email Dalen, found by name or by any of their addresses.
+    sb.rpc("company_contacts", { p_action: "search", p: { q } }),
   ])
+  if (sendersError) console.error("search company_contacts:", sendersError.message)
 
   // Rank name matches above loose company/email/URL substring matches, then
   // trim to the 8 we actually show.
@@ -122,12 +125,17 @@ export async function GET(request) {
         referral_state: p.referral_state || null,
       }
     }),
-    companies: (companies || []).map(function(co){
+    companies: (sponsors || []).map(function(co){
+      const mail = (senders || []).find(s => s.id === co.id)
       return {
         id: co.id,
         name: co.name,
         type: co.sponsor_type || "Sponsor",
+        address: mail?.address || null,
       }
-    })
+    }).concat((senders || []).filter(s => !(sponsors || []).some(co => co.id === s.id)).map(function(s){
+      // id is null for an address that isn't filed under a company
+      return { id: s.id, name: s.name || s.address, type: "Company", address: s.name ? s.address : null }
+    }))
   })
 }
