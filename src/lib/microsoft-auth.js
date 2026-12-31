@@ -41,7 +41,7 @@ const FULL_SCOPES = [
   "https://graph.microsoft.com/Mail.Send",
   "https://graph.microsoft.com/Mail.ReadWrite",
   "https://graph.microsoft.com/Contacts.ReadWrite",
-  "https://graph.microsoft.com/Calendars.Read",
+  "https://graph.microsoft.com/Calendars.ReadWrite",   // to put ACG 101 events on the calendar (src/lib/acg101.js)
 ]
 // ReadWrite is for moving an email out of the inbox from Email Desk. No Mail.Send:
 // PeerChair never sends from CFO Circle.
