@@ -127,7 +127,8 @@ function Pair({ p, reload }) {
 // What the combined contact ends up with; the database decides (intake.choose), this only shows it.
 function Keeps({ k }) {
   if (!k) return null
-  const rows = [["Name", k.name], ["Title", k.title, "title"], ["Company", k.company], ["Phone", k.phone, "phone"], ["Mobile", k.mobile], ["Location", k.location, "location"]].filter((r) => r[1])
+  const emails = [...new Set([k.address, ...(k.addresses || [])])].filter(Boolean)
+  const rows = [["Name", k.name], ["Title", k.title, "title"], ["Company", k.company], ["Phone", k.phone, "phone"], ["Mobile", k.mobile], ["Location", k.location, "location"], ["Email", emails.join(", ") + (emails.length > 1 ? " (first one is the main one)" : "")]].filter((r) => r[1])
   return (
     <div className="cc-keeps">
       <b>If you combine them</b>
@@ -191,7 +192,7 @@ function Added({ list }) {
       {list.length ? <table>
         <tbody>{list.map((c) => (
           <tr key={c.id}><td><Name id={c.id}>{c.name}</Name><span className="mc-sub">{[c.title, c.company].filter(Boolean).join(", ")}</span></td>
-            <td>{c.emails[0]}<span className="mc-sub">{c.phone}</span></td></tr>
+            <td>{c.emails[0]}{[...c.emails.slice(1), c.phone].filter(Boolean).map((x) => <span key={x} className="mc-sub">{x}</span>)}</td></tr>
         ))}</tbody>
       </table> : null}
       <p className="mc-note">People who emailed you, or were on an email with you, and weren’t in your contacts. Added in the last 30 days. New ones are added within a few minutes of their email arriving.</p>

@@ -7,6 +7,7 @@ import { serverClient } from "@/lib/supabaseServer"
 
    POST  { email, label? }        add an address to this person
    PATCH { email }                make an existing address the primary (what we send to)
+   DELETE { email }               take a wrong address off (never the primary)
 
    Never moves an address that already belongs to someone else: that is a duplicate
    person, and the fix is a merge, not a silent steal. */
@@ -50,5 +51,19 @@ export async function PATCH(request, { params }) {
   await sb.from("person_emails").update({ is_primary: false }).eq("person_id", id)
   await sb.from("person_emails").update({ is_primary: true }).eq("id", row.id)
   await sb.from("people").update({ email }).eq("id", id)
+  return Response.json({ ok: true })
+}
+
+export async function DELETE(request, { params }) {
+  const { id } = await params
+  const b = await request.json().catch(() => ({}))
+  const email = String(b.email || "").trim().toLowerCase()
+  const sb = serverClient()
+  const { data: p } = await sb.from("people").select("email, email2").eq("id", id).maybeSingle()
+  if (!p || !email) return Response.json({ error: "not_found" }, { status: 404 })
+  if ((p.email || "").toLowerCase() === email) return Response.json({ error: "is_primary" }, { status: 409 })
+  if ((p.email2 || "").toLowerCase() === email) await sb.from("people").update({ email2: null }).eq("id", id)
+  const { error } = await sb.from("person_emails").delete().eq("person_id", id).eq("email", email)
+  if (error) return Response.json({ error: error.message }, { status: 500 })
   return Response.json({ ok: true })
 }

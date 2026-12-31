@@ -1735,7 +1735,14 @@ function OtherEmails({ p, emails, onChanged }) {
     fetch("/api/people/" + p.id + "/emails", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email }) })
       .then(function (r) { return r.json() }).then(function (d) { if (d.ok) onChanged && onChanged() })
   }
-  const SRC = { "backfill_primary": "", "people.email": "", "people.email2": "second address", "inbox_merge": "merged from inbox", "manual": "added by hand" }
+  function remove(email) {
+    if (!confirm("Remove " + email + " from this profile?")) return
+    setErr("")
+    fetch("/api/people/" + p.id + "/emails", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email }) })
+      .then(function (r) { return r.json() }).then(function (d) { if (d.ok) onChanged && onChanged(); else setErr("Couldn't remove it.") })
+      .catch(function () { setErr("Couldn't remove it — network error.") })
+  }
+  const SRC = { "backfill_primary": "", "people.email": "", "people.email2": "second address", "inbox_merge": "merged from inbox", "manual": "added by hand", "provisors_list": "from a ProVisors list", "email_intake": "from their email" }
 
   return (
     <div style={{ marginTop: 5 }}>
@@ -1746,6 +1753,7 @@ function OtherEmails({ p, emails, onChanged }) {
             <span>{e.email}</span>
             {(e.label !== "primary" && e.label || note) && <span style={{ fontSize: 11, color: T.textTertiary }}>{[e.label !== "primary" ? e.label : null, note].filter(Boolean).join(" · ")}</span>}
             <span onClick={function () { makePrimary(e.email) }} style={{ fontSize: 11, color: T.textTertiary, textDecoration: "underline", cursor: "pointer" }}>make primary</span>
+            <span onClick={function () { remove(e.email) }} style={{ fontSize: 11, color: T.textTertiary, textDecoration: "underline", cursor: "pointer" }}>remove</span>
           </div>
         )
       })}

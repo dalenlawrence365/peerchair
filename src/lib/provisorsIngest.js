@@ -89,6 +89,11 @@ export async function ingestProvisors(sb, { meetingGroup, source, people } = {})
       const { error } = await sb.from("people").update(patch).eq("id", existing.id)
       if (error) { skipped.push({ reason: error.message, name: fullName }); continue }
       personId = existing.id
+      // A list can carry a second address: keep it beside the one on file, unless it is someone else's.
+      if (email && existing.email && email !== existing.email.toLowerCase()) {
+        const { error: mailError } = await sb.from("person_emails").upsert({ person_id: personId, email, label: "alternate", is_primary: false, source: "provisors_list" }, { onConflict: "email", ignoreDuplicates: true })
+        if (mailError) console.error("provisors ingest, second address:", mailError.message)
+      }
       updated.push({ id: personId, name: fullName })
     } else {
       const ins = { full_name: fullName, provisors_member: true, firmographics: fg, source: src }
