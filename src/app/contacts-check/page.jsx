@@ -1,6 +1,7 @@
 "use client"
-import { useCallback, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import AppSidebar from "@/components/AppSidebar"
+import PersonBadges from "@/components/PersonBadges"
 import { REPORT_CSS } from "@/lib/reportStyles"
 import { T } from "@/lib/pipelineTheme"
 
@@ -10,12 +11,21 @@ import { T } from "@/lib/pipelineTheme"
 const CSS = `
 .cc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; overflow-wrap: anywhere; }
 .cc-two a, .mc td a { color: inherit; font-weight: 600; }
+.cc-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .cc-keeps { margin-top: 14px; padding-top: 12px; border-top: 1px solid ${T.border}; font-size: 14px; overflow-wrap: anywhere; }
 .cc-keeps > :not(.cc-btns) { display: block; }
-.cc-keeps > a { color: inherit; font-weight: 600; }
+.cc-keeps .cc-name { display: flex; }
+.cc-name a { color: inherit; font-weight: 600; }
+.cc-what { font-size: 13px; font-weight: 600; color: #b45309; }
 .cc-keeps em { font-style: normal; color: ${T.textSecondary}; font-size: 13px; }
 .mc .cc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 `
+// Name, with what they are in PeerChair beside it: ProVisors, CFO, sponsor…
+const Badges = createContext({})
+function Name({ id, children }) {
+  const b = useContext(Badges)[id]
+  return <span className="cc-name"><a href={"/people/" + id}>{children}</a>{b ? <PersonBadges person={b} showFirst={false} showLinkedIn={false} /> : null}</span>
+}
 const key = (p) => p.a.id + p.b.id
 const day = (s) => new Date(s).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", year: "numeric" })
 
@@ -48,7 +58,7 @@ export default function ContactsCheckPage() {
         <a className="mc-back" href="/m">‹ PeerChair</a>
         <h1>Contacts check</h1>
         {error ? <p className="neg">{error}</p> : null}
-        {!d ? (error ? null : <p className="mc-date">Loading…</p>) : <>
+        {!d ? (error ? null : <p className="mc-date">Loading…</p>) : <Badges.Provider value={d.badges || {}}>
           <p className="mc-lead">{d.pairs.length ? <><b>{d.pairs.length}</b> {d.pairs.length === 1 ? "pair" : "pairs"} may be the same person. Nothing is merged until you say so.</> : "No possible duplicates right now."}</p>
           {clear.length > 1 ? <MergeAll pairs={clear} reload={load} /> : null}
           {clear.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
@@ -56,7 +66,7 @@ export default function ContactsCheckPage() {
           {unsure.map((p) => <Pair key={key(p)} p={p} reload={load} />)}
           {d.differences.length ? <Differences list={d.differences} reload={load} /> : null}
           <Added list={d.added} />
-        </>}
+        </Badges.Provider>}
       </main>
     </div>
   )
@@ -130,7 +140,7 @@ function Keeps({ k }) {
 function Person({ c }) {
   return (
     <div>
-      <a href={"/people/" + c.id}>{c.name}</a>
+      <Name id={c.id}>{c.name}</Name>
       {[c.title, c.company, ...c.emails, c.phone, c.location].filter(Boolean).map((x, i) => <span key={i} className="mc-sub">{x}</span>)}
       {c.linkedin ? <span className="mc-sub"><a href={c.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></span> : null}
       <span className="mc-sub">{c.history ? c.history + (c.history === 1 ? " message" : " messages") + " on record" : "No messages on record"}. Added {day(c.added)}.</span>
@@ -139,6 +149,8 @@ function Person({ c }) {
 }
 
 // What is in someone's own email has priority, but a value Dalen may have set is only replaced after asking.
+const word = (x) => ({ location: "city", mobile: "mobile number" })[x.field] || x.field
+
 function Differences({ list, reload }) {
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState(false)
@@ -159,9 +171,9 @@ function Differences({ list, reload }) {
       {error ? <p className="mc-note neg">{error}</p> : null}
       {list.map((x) => (
         <div key={x.id} className="cc-keeps">
-          <a href={"/people/" + x.person}>{x.name}</a>
-          <span>You have: {x.old}</span>
-          <span>Their email: <b>{x.new}</b></span>
+          <div className="cc-name"><Name id={x.person}>{x.name}</Name><b className="cc-what">{word(x)[0].toUpperCase() + word(x).slice(1)} mismatch</b></div>
+          {x.field === "phone" ? <><span>You have: {x.old}</span><span>Their email: <b>{x.new}</b></span></>
+            : <><span>Your {word(x)}: {x.old}</span><span>Their email {word(x)}: <b>{x.new}</b></span></>}
           <div className="cc-btns">
             <button type="button" disabled={busy} onClick={() => go("use", [x.id])}>Use their email</button>
             <button type="button" disabled={busy} onClick={() => go("keep", [x.id])}>Keep mine</button>
@@ -178,7 +190,7 @@ function Added({ list }) {
       <h2>Added from their emails</h2>
       {list.length ? <table>
         <tbody>{list.map((c) => (
-          <tr key={c.id}><td><a href={"/people/" + c.id}>{c.name}</a><span className="mc-sub">{[c.title, c.company].filter(Boolean).join(", ")}</span></td>
+          <tr key={c.id}><td><Name id={c.id}>{c.name}</Name><span className="mc-sub">{[c.title, c.company].filter(Boolean).join(", ")}</span></td>
             <td>{c.emails[0]}<span className="mc-sub">{c.phone}</span></td></tr>
         ))}</tbody>
       </table> : null}
