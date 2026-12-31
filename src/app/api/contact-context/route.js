@@ -17,6 +17,7 @@ function rolesToContactType(roles) {
   if (roles.includes("cfo")) return "CFO_PROSPECT"
   if (roles.includes("sponsor_contact")) return "SPONSOR_CONTACT"
   if (roles.includes("referral_partner")) return "REFERRAL_PARTNER"
+  if (roles.includes("client")) return "CLIENT"
   return null
 }
 // Pick the most-relevant per-role state to expose as pipeline_stage

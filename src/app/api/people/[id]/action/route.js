@@ -256,8 +256,9 @@ export async function POST(request, { params }) {
   }
 
   if (action === "set_roles") {
-    const VALID_ROLES = ["cfo", "sponsor_contact", "referral_partner"]
-    const incoming = Array.isArray(body.roles) ? Array.from(new Set(body.roles.filter(r => VALID_ROLES.includes(r)))) : null
+    // Kept in this order: lists show the first one, and client has no pipeline stage, so it goes last.
+    const VALID_ROLES = ["cfo", "sponsor_contact", "referral_partner", "client"]
+    const incoming = Array.isArray(body.roles) ? VALID_ROLES.filter(r => body.roles.includes(r)) : null
     if (!incoming) return Response.json({ error: "roles array required" }, { status: 400 })
     const stateField = { cfo: "cfo_state", sponsor_contact: "sponsor_state", referral_partner: "referral_state" }
     const removed = (person.roles || []).filter(r => !incoming.includes(r))

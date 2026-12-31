@@ -349,7 +349,7 @@ export async function POST(req, { params }) {
     // Not a new role — it writes NO role, which is what 4,099 of the 6,595
     // existing people already are. Two ways to express the same thing is how
     // you get drift, so a Contact is stored identically to what's already there.
-    const validRoles = ["contact", "cfo", "sponsor_contact", "referral_partner"]
+    const validRoles = ["contact", "cfo", "sponsor_contact", "referral_partner", "client"]
     if (!validRoles.includes(role)) {
       return Response.json({ error: "Invalid role: " + role }, { status: 400 })
     }

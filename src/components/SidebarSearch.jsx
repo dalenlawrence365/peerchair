@@ -76,6 +76,7 @@ export default function SidebarSearch() {
       case "CFO": case "CFO_PROSPECT": return { label: "CFO", color: "#d97706" }
       case "Sponsor contact": case "SPONSOR_CONTACT": return { label: "SPNR", color: "#a855f7" }
       case "Referral partner": case "REFERRAL_PARTNER": return { label: "REF", color: "#10b981" }
+      case "Client": return { label: "CLNT", color: "#15803d" }
       case "CFO + Sponsor": return { label: "CFO+", color: "#d97706" }
       default: return { label: "•", color: T.textTertiary || "#888" }
     }

@@ -28,6 +28,7 @@ const NAV = [
     { label: "Sponsors",        href: "/pipeline/sponsor/pool", matches: function(p){ return p.startsWith("/pipeline/sponsor") } },
     { label: "ProVisors",       href: "/provisors",             matches: function(p){ return p.startsWith("/provisors") } },
     { label: "Referral partners", href: "/referral",          matches: function(p){ return p.startsWith("/referral") } },
+    { label: "Clients",         href: "/clients",               matches: function(p){ return p.startsWith("/clients") } },
     { label: "LinkedIn",        href: "/linkedin-connections", matches: function(p){ return p.startsWith("/linkedin-connections") } },
   ] },
   { section: "Inbox", items: [

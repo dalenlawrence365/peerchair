@@ -21,6 +21,7 @@ function rolesToType(roles) {
   if (roles.includes("cfo")) return "CFO"
   if (roles.includes("sponsor_contact")) return "Sponsor contact"
   if (roles.includes("referral_partner")) return "Referral partner"
+  if (roles.includes("client")) return "Client"
   return roles[0]
 }
 

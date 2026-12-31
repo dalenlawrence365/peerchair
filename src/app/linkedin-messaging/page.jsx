@@ -7,7 +7,7 @@ import { T } from "@/lib/pipelineTheme"
 // merged across communications + the thread sync. Left: people, most recent message first.
 // Right: the full chronological thread (both directions) for the selected person.
 
-const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981" }
+const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981", client: "#15803d" }
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "last_in", label: "Last msg from them" },
@@ -127,7 +127,7 @@ export default function LinkedInMessaging() {
                 <div style={{ fontSize: 11, color: T.textTertiary, whiteSpace: "nowrap" }}>{fmtRel(p.last_at)}</div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3 }}>
-                {role && <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 3, background: ROLE_COLOR[role] || "#888", color: "white", fontWeight: 600 }}>{role === "cfo" ? "CFO" : role === "sponsor_contact" ? "SPNR" : "REF"}</span>}
+                {role && <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 3, background: ROLE_COLOR[role] || "#888", color: "white", fontWeight: 600 }}>{role === "cfo" ? "CFO" : role === "sponsor_contact" ? "SPNR" : role === "client" ? "CLIENT" : "REF"}</span>}
                 <span style={{ fontSize: 11, color: T.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[p.title, p.company].filter(Boolean).join(" · ")}</span>
               </div>
               <div style={{ fontSize: 12, color: T.textSecondary, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

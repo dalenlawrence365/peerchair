@@ -389,12 +389,15 @@ function AddPanel({ item, onCancel, onDone }) {
           <option value="contact">Contact — not in a pipeline</option>
           <option value="cfo">CFO prospect</option>
           <option value="sponsor_contact">Sponsor contact</option>
+          <option value="client">Client</option>
         </select>
         <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, lineHeight: 1.5 }}>
           {role === "contact"
             ? "They get a record and a timeline, and stay out of your CFO and sponsor pipelines. Promote them later when you know more."
             : role === "cfo"
               ? "Enters the CFO pipeline at 'pool'."
+              : role === "client"
+              ? "Someone you work for directly, or are trying to. They show on the Clients page and stay out of the CFO and sponsor pipelines."
               : "Enters the sponsor pipeline at 'pool' — the list you actually work."}
         </div>
       </div>

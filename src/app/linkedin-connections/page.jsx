@@ -11,6 +11,7 @@ const ROLES = [
   { key: "sponsor",    label: "Sponsor",     color: "#0d9488" },
   { key: "cfo",        label: "CFO",         color: "#f97316" },
   { key: "referral",   label: "Referral",    color: "#3b82f6" },
+  { key: "client",     label: "Client",      color: "#15803d" },
   { key: "cfo_circle", label: "CFO Circle",  color: "#ea580c" },
   { key: "none",       label: "No role",     color: "#64748b" },
   { key: "hospitality", label: "Hospitality/Restaurant", color: "#854d0e" },

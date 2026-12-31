@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { T } from "@/lib/pipelineTheme"
 
-const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981" }
+const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981", client: "#15803d" }
 
 function fmtRel(iso) {
   if (!iso) return ""
@@ -79,7 +79,7 @@ export default function LinkedInInbox() {
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3 }}>
                   {role && (
                     <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 3, background: ROLE_COLOR[role] || "#888", color: "white", fontWeight: 600 }}>
-                      {role === "cfo" ? "CFO" : role === "sponsor_contact" ? "SPNR" : "REF"}
+                      {role === "cfo" ? "CFO" : role === "sponsor_contact" ? "SPNR" : role === "client" ? "CLIENT" : "REF"}
                     </span>
                   )}
                   {p.has_unread && <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 3, background: "#dbeafe", color: "#1e40af", fontWeight: 600 }}>UNREAD</span>}

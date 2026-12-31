@@ -463,6 +463,7 @@ export default function CompanyDetailPage() {
                 <option value="sponsor_contact">Sponsor</option>
                 <option value="cfo">CFO</option>
                 <option value="referral_partner">Referral</option>
+                <option value="client">Client</option>
               </select>
               <button onClick={addContact} disabled={addBusy || !nc.full_name.trim()}
                 style={{ background: "#16a34a", border: "none", color: "white", padding: "8px 16px", borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: (addBusy || !nc.full_name.trim()) ? "default" : "pointer", opacity: (addBusy || !nc.full_name.trim()) ? 0.6 : 1 }}>

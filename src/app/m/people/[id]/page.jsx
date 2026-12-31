@@ -31,7 +31,7 @@ function emailTemplate(p, ev) {
 }
 
 function Chip({ children, tone }) {
-  const tones = { cfo: { bg: "#eef2ff", fg: "#3730a3", bd: "#c7d2fe" }, member: { bg: "#ecfdf5", fg: "#065f46", bd: "#a7f3d0" }, sponsor: { bg: "#fff7ed", fg: "#9a3412", bd: "#fed7aa" } }
+  const tones = { cfo: { bg: "#eef2ff", fg: "#3730a3", bd: "#c7d2fe" }, member: { bg: "#ecfdf5", fg: "#065f46", bd: "#a7f3d0" }, sponsor: { bg: "#fff7ed", fg: "#9a3412", bd: "#fed7aa" }, client: { bg: "#f0fdf4", fg: "#166534", bd: "#bbf7d0" } }
   const c = tones[tone] || { bg: T.borderSoft, fg: T.textSecondary, bd: T.border }
   return <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: c.bg, color: c.fg, border: "1px solid " + c.bd }}>{children}</span>
 }
@@ -201,6 +201,7 @@ export default function MobileProfile() {
           {roles.includes("cfo") && <Chip tone="cfo">CFO</Chip>}
           {person.cfo_circle_member && <Chip tone="member">CFO Circle</Chip>}
           {roles.includes("sponsor_contact") && <Chip tone="sponsor">Sponsor</Chip>}
+          {roles.includes("client") && <Chip tone="client">Client</Chip>}
           {person.event_tier && <Chip>Tier {person.event_tier}</Chip>}
         </div>
         {hasEmail && <div style={{ fontSize: 13.5, color: T.textSecondary, marginTop: 11, wordBreak: "break-all" }}>{person.email}</div>}

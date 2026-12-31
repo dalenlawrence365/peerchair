@@ -22,6 +22,7 @@ function applyRole(query, role) {
     case "sponsor":    return query.contains("roles", ["sponsor_contact"])
     case "cfo":        return query.contains("roles", ["cfo"])
     case "referral":   return query.contains("roles", ["referral_partner"])
+    case "client":     return query.contains("roles", ["client"])
     case "none":       return query.eq("provisors_member", false).eq("cfo_circle_member", false).or("roles.is.null,roles.eq.{}")
     default:           return query // "all"
   }
@@ -89,15 +90,15 @@ export async function GET(request) {
       .eq("tag", tag).is("removed_at", null).eq("people.linkedin_connected", true)
     return count || 0
   }
-  const [all, provisor, sponsor, cfo, referral, cfo_circle, none, hospitality, cfo_era, legacy] = await Promise.all([
-    cnt("all"), cnt("provisor"), cnt("sponsor"), cnt("cfo"), cnt("referral"), cnt("cfo_circle"), cnt("none"),
+  const [all, provisor, sponsor, cfo, referral, client, cfo_circle, none, hospitality, cfo_era, legacy] = await Promise.all([
+    cnt("all"), cnt("provisor"), cnt("sponsor"), cnt("cfo"), cnt("referral"), cnt("client"), cnt("cfo_circle"), cnt("none"),
     tagCnt("hospitality_restaurant"), tagCnt("cfo_era"), tagCnt("legacy"),
   ])
 
   return Response.json({
     items: items,
     total_filtered: count || 0,
-    counts: { all, provisor, sponsor, cfo, referral, cfo_circle, none, hospitality, cfo_era, legacy },
+    counts: { all, provisor, sponsor, cfo, referral, client, cfo_circle, none, hospitality, cfo_era, legacy },
   })
 }
 

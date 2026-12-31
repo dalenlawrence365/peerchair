@@ -6,6 +6,7 @@ function Chip({ children, tone }) {
   const tones = {
     cfo: { bg: "#eef2ff", fg: "#3730a3", bd: "#c7d2fe" },
     sponsor: { bg: "#fff7ed", fg: "#9a3412", bd: "#fed7aa" },
+    client: { bg: "#f0fdf4", fg: "#166534", bd: "#bbf7d0" },
   }
   const c = tones[tone] || { bg: T.borderSoft, fg: T.textSecondary, bd: T.border }
   return <span style={{ fontSize: 10.5, fontWeight: 600, padding: "2px 7px", borderRadius: 999, background: c.bg, color: c.fg, border: "1px solid " + c.bd }}>{children}</span>
@@ -54,6 +55,7 @@ export default function PeopleSearchPage() {
         {results.map(function (p) {
           const isCfo = Array.isArray(p.roles) && p.roles.includes("cfo")
           const isSponsor = Array.isArray(p.roles) && p.roles.includes("sponsor_contact")
+          const isClient = Array.isArray(p.roles) && p.roles.includes("client")
           return (
             <a key={p.id} href={"/m/people/" + p.id} className="m-card" style={{ display: "block", padding: "13px 14px", textDecoration: "none", color: "inherit" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
@@ -67,6 +69,7 @@ export default function PeopleSearchPage() {
                   <div style={{ display: "flex", gap: 5, marginTop: 6 }}>
                     {isCfo && <Chip tone="cfo">CFO</Chip>}
                     {isSponsor && <Chip tone="sponsor">Sponsor</Chip>}
+                    {isClient && <Chip tone="client">Client</Chip>}
                   </div>
                 </div>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.textTertiary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M9 18l6-6-6-6" /></svg>

@@ -15,8 +15,8 @@ import { scoreColor } from "@/lib/cfoScores"
 import { TIER_COLORS } from "@/lib/warmthScore"
 import { SOURCES, SOURCE_KEY, sourceLabel, sourceWeight } from "@/lib/firmoSources"
 
-const ROLE_LABEL = { cfo: "CFO", sponsor_contact: "Sponsor", referral_partner: "Referral Partner" }
-const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981" }
+const ROLE_LABEL = { cfo: "CFO", sponsor_contact: "Sponsor", referral_partner: "Referral Partner", client: "Client" }
+const ROLE_COLOR = { cfo: "#d97706", sponsor_contact: "#a855f7", referral_partner: "#10b981", client: "#15803d" }
 const STATE_OPTIONS = {
   cfo: ["pool", "audience", "prospect", "qualified", "member"],
   sponsor_contact: ["pool", "audience", "discovery", "proposal", "active"],
@@ -451,7 +451,8 @@ export default function PersonProfile() {
   const editLabel = { fontSize: 10, color: T.textTertiary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3, display: "block" }
   const tab = activeTab || "tags"
   const stage = p.cfo_state || p.sponsor_state || p.referral_state
-  const primaryRole = (p.roles || [])[0]
+  // The role whose stages show. Client has no stages, so it never hides another role's.
+  const primaryRole = (p.roles || []).find(function(r){ return !!STATE_OPTIONS[r] })
   const backLink = primaryRole === "sponsor_contact" && p.sponsor_state ? `/pipeline/sponsor/${p.sponsor_state}` :
                    primaryRole === "cfo" && p.cfo_state ? `/pipeline/cfo/${p.cfo_state}` :
                    "/pipeline/cfo/prospect"
@@ -735,9 +736,9 @@ export default function PersonProfile() {
               })}
             </div>
             <div style={{ marginTop: 14 }}>
-              <label style={editLabel}>Roles</label>
+              <label style={editLabel}>Categories (choose as many as apply)</label>
               <div style={{ display: "flex", gap: 16, marginTop: 4, flexWrap: "wrap" }}>
-                {[["cfo", "CFO"], ["sponsor_contact", "Sponsor"], ["referral_partner", "Referral Partner"]].map(function(r){
+                {[["cfo", "CFO"], ["sponsor_contact", "Sponsor"], ["referral_partner", "Referral Partner"], ["client", "Client"]].map(function(r){
                   const on = (form.roles || []).includes(r[0])
                   return (
                     <label key={r[0]} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: T.textPrimary, cursor: busy ? "not-allowed" : "pointer" }}>
@@ -748,7 +749,7 @@ export default function PersonProfile() {
                   )
                 })}
               </div>
-              <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 5 }}>Uncheck a role to remove it (also clears that role's pipeline stage). ProVisor status is separate and unaffected.</div>
+              <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 5 }}>Client means someone you work for directly, or are trying to. Uncheck a category to remove it (also clears its pipeline stage). ProVisor status is separate and unaffected.</div>
             </div>
             <div style={{ marginTop: 14 }}>
               <label style={editLabel}>Affiliation</label>
