@@ -4,6 +4,14 @@
 
 import { createClient } from "@supabase/supabase-js"
 
+// The failure is over: take its unread notice away, and free its key so a new failure the same day shows again.
+export async function clearCronFailure(sb, cronName) {
+  const { data } = await sb.from("notifications").select("id, dedup_key").eq("kind", "cron_failure").eq("is_read", false).like("dedup_key", `cron:${cronName}:%`)
+  for (const n of data || []) {
+    await sb.from("notifications").update({ is_read: true, dedup_key: `${n.dedup_key}:over:${Date.now()}` }).eq("id", n.id)
+  }
+}
+
 export async function logCronRun(cronName, summary, errors) {
   try {
     const sb = createClient(
@@ -27,6 +35,7 @@ export async function logCronRun(cronName, summary, errors) {
     // A single failed run is usually a transient blip (e.g. a Microsoft 504) that the next run's
     // lookback window covers. Only alert when the previous run of this cron (within 2h) also failed
     // or when there's no recent successful run to lean on.
+    if (!(errors && errors.length)) await clearCronFailure(sb, cronName)
     let blip = false
     if (errors && errors.length) {
       const { data: prev } = await sb.from("audit_log").select("run_at, errors")

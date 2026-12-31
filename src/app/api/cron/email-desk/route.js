@@ -1,7 +1,7 @@
 import { cronSecret } from "@/lib/cronAuth"
 import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
-import { logCronRun } from "@/lib/cron-audit"
+import { clearCronFailure, logCronRun } from "@/lib/cron-audit"
 import { moveEmail, markRead } from "@/lib/emailMover"
 import { findSent, loadSignature, makeDraft } from "@/lib/emailDraft"
 import { copyPictures } from "@/lib/smallPicture"
@@ -79,6 +79,8 @@ export async function GET(request) {
   }
   if (Object.keys(counts).length) {
     await logCronRun("email-desk", Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(" "), null)
+  } else {
+    await clearCronFailure(sb, "email-desk").catch(() => {})
   }
   return Response.json({ counts })
 }
