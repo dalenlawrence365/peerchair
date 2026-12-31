@@ -3,7 +3,7 @@ import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch, readAccounts } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { moveEmail, markRead } from "@/lib/emailMover"
-import { loadSignature, makeDraft } from "@/lib/emailDraft"
+import { findSent, loadSignature, makeDraft } from "@/lib/emailDraft"
 import { copyPictures } from "@/lib/smallPicture"
 
 export const dynamic = "force-dynamic"
@@ -41,6 +41,9 @@ export async function GET(request) {
       const state = "reply " + await makeDraft(job, { graph: graphFetch, db })
       counts[state] = (counts[state] || 0) + 1
     }
+    // A reply Dalen has sent from Outlook takes its email off the list.
+    const sent = await findSent(await db("open_drafts"), { graph: graphFetch, db })
+    if (sent) counts["sent from outlook"] = sent
     while (Date.now() - started < 25000) {
       const job = await db("next_read")
       if (!job) break

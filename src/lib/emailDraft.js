@@ -110,3 +110,16 @@ export async function makeDraft(job, { graph, db, upload = fetch }) {
     return "failed"
   }
 }
+
+// Which of the drafts made above has Dalen sent from Outlook? It keeps its id when it is sent. Only looks, changes nothing in Outlook.
+export async function findSent(drafts, { graph, db }) {
+  const sent = await Promise.all((drafts || []).map(async (d) => {
+    try {
+      const res = await graph(`${ME}/messages/${encodeURIComponent(d.draft_id)}?$select=isDraft,sentDateTime`, { headers: { Prefer: 'IdType="ImmutableId"' } }, d.account)
+      const m = res.ok ? await res.json() : null // a deleted draft is simply not there
+      if (!m || m.isDraft !== false) return false
+      return (await db("draft_sent", { id: d.id, sent_at: m.sentDateTime || null })).ok
+    } catch { return false } // the email store still finds it a few minutes later
+  }))
+  return sent.filter(Boolean).length
+}
