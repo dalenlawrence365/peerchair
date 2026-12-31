@@ -243,10 +243,25 @@ export async function readEmail(m, { graph, db, fetch, now = Date.now() }) {
 }
 
 export async function runAcg101({ graph, db, fetch, deadline }) {
-  const { can_write, emails } = await db("todo")
+  const { can_write, emails, pages = [] } = await db("todo")
   // Until Dalen has reconnected CFO SoCal, PeerChair may only read the calendar, so everything waits.
   if (!can_write) return { waiting: emails.length, needs_permission: true, results: [] }
   const results = []
+  // Events taken from ACG's website rather than from an email (table acg101.pages).
+  for (const path of pages) {
+    if (Date.now() > deadline) break
+    try {
+      const got = await open(fetch, SITE + path)
+      const ev = got && readPage(got.html, got.url)
+      if (!ev) throw new Error("the event page could not be read")
+      const row = ev.day >= today(Date.now()) ? await putOnCalendar(ev, null, { graph, db }) : null
+      await db("page_done", { path, state: row ? row.state : "past", event_id: row && row.id })
+      results.push({ state: row ? row.state : "past" })
+    } catch (e) {
+      await db("page_done", { path, problem: String(e.message).slice(0, 300) })
+      results.push({ state: "retry", problem: `${path}: ${e.message}` })
+    }
+  }
   for (const m of emails) {
     if (Date.now() > deadline) break
     results.push(await readEmail(m, { graph, db, fetch }))

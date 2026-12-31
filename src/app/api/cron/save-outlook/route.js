@@ -38,7 +38,7 @@ export async function GET(request) {
   const saved = results.reduce((n, r) => n + (r.emails || 0) + (r.events || 0), 0)
   // One log line an hour is enough when nothing happens; cron-health looks for it.
   if (problems.length || saved > 0 || acg?.results.length || new Date().getUTCMinutes() < 5) {
-    await logCronRun("save-outlook", results.map((r) => r.busy ? `${r.account}: still running` : `${r.account}: emails=${r.emails || 0} events=${r.events || 0} folders left=${r.foldersLeft ?? "?"}`).join("; ") + (contacts && !contacts.busy ? `; contacts added=${contacts.added} linked=${contacts.linked} filled=${contacts.filled}` : "") + (acg?.results.length ? `; ACG 101 emails: ${acg.results.map((r) => r.state + (r.archived ? "+archived" : "")).join(", ")}` : ""), problems.slice(0, 5))
+    await logCronRun("save-outlook", results.map((r) => r.busy ? `${r.account}: still running` : `${r.account}: emails=${r.emails || 0} events=${r.events || 0} folders left=${r.foldersLeft ?? "?"}`).join("; ") + (contacts && !contacts.busy ? `; contacts added=${contacts.added} linked=${contacts.linked} filled=${contacts.filled}` : "") + (acg?.results.length ? `; ACG 101: ${acg.results.map((r) => r.state + (r.archived ? "+archived" : "")).join(", ")}` : ""), problems.slice(0, 5))
   }
   return Response.json({ results, contacts, acg })
 }
