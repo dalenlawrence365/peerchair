@@ -28,18 +28,18 @@ export async function GET(request) {
   const counts = {}
   const started = Date.now()
   try {
+    // Once: keep Dalen's signature, photo included, as the fixed one for each account.
+    const source = await db("next_signature")
+    if (source) {
+      const { html, pictures, state } = await loadSignature(source, { graph: graphFetch })
+      if (state === "full") await db("save_signature", { id: source.id, html, pictures })
+      counts["signature " + state] = 1
+    }
     while (Date.now() - started < 20000) {
       const job = await db("next_draft")
       if (!job) break
       const state = "reply " + await makeDraft(job, { graph: graphFetch, db })
       counts[state] = (counts[state] || 0) + 1
-    }
-    // Once per newly sent email with Dalen's signature: can the signature and its pictures be read?
-    const source = await db("signature")
-    if (source) {
-      const s = await loadSignature(source, { graph: graphFetch })
-      await db("signature_checked", { id: source.id, state: s.state, pictures: s.pictures.map((p) => ({ name: p.name, type: p.type, size: Math.round(p.bytes.length * 0.75) })) })
-      counts["signature " + s.state] = 1
     }
     while (Date.now() - started < 25000) {
       const job = await db("next_read")

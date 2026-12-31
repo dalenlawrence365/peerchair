@@ -1,5 +1,5 @@
-// Puts one reply Dalen wrote on Email Desk into the Drafts folder of CFO SoCal, with
-// Dalen's own Outlook signature. It never sends: Dalen presses Send in Outlook.
+// Puts one email Dalen wrote (a reply or a new one) into Outlook Drafts, with Dalen's own
+// signature for that account. CFO SoCal unless Dalen asked for CFO Circle. It never sends: Dalen presses Send in Outlook.
 // Keep it that way, there must be no send call here. `graph`, `db` and `upload` are passed in for testing.
 
 const ME = "https://graph.microsoft.com/v1.0/me"
@@ -36,6 +36,8 @@ export async function loadSignature(source, { graph }) {
   if (!html) return { html: null, pictures: [], state: "none" }
   const wanted = cids(html)
   if (!wanted.length) return { html, pictures: [], state: "full" }
+  // One saved in the database (email_desk.signatures) brings its own pictures.
+  if (source.pictures) return { html, pictures: source.pictures, state: wanted.every((c) => source.pictures.some((p) => p.cid === c)) ? "full" : "no_picture" }
   let pictures = []
   try {
     const res = await graph(`${ME}/messages/${encodeURIComponent(source.id)}/attachments`, { headers: { Prefer: 'IdType="ImmutableId"' } })
@@ -53,7 +55,7 @@ export async function makeDraft(job, { graph, db, upload = fetch }) {
     const res = await graph(ME + path, {
       method, headers: { "Content-Type": "application/json", Prefer: 'IdType="ImmutableId"' },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    })
+    }, job.account || "dalen")
     if (!res.ok && !(res.status === 404 && path.endsWith("/createReply"))) throw new Error(`Outlook answered ${res.status}`)
     return res
   }
@@ -84,7 +86,7 @@ export async function makeDraft(job, { graph, db, upload = fetch }) {
     const mine = toHtml(text) + (signature ? "<br>" + signature : "")
     const toRecipients = [{ emailAddress: { address: job.to } }]
 
-    // A real reply when the email is in the CFO SoCal mailbox, so it stays in the same conversation.
+    // A real reply when the email is in the same mailbox, so it stays in the same conversation.
     if (job.original_id) {
       const res = await post(`/messages/${encodeURIComponent(job.original_id)}/createReply`, "POST", {})
       if (res.ok) draft = await res.json()
