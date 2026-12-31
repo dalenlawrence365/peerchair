@@ -85,6 +85,7 @@ export async function makeDraft(job, { graph, db, upload = fetch }) {
     sign.pictures.forEach((p, i) => { signature = signature.replaceAll(`cid:${p.cid}`, `cid:sig${i}.${tag}`) })
     const mine = toHtml(text) + (signature ? "<br>" + signature : "")
     const toRecipients = [{ emailAddress: { address: job.to } }]
+    const ccRecipients = (job.cc || []).map((address) => ({ emailAddress: { address } }))
 
     // A real reply when the email is in the same mailbox, so it stays in the same conversation.
     if (job.original_id) {
@@ -95,11 +96,11 @@ export async function makeDraft(job, { graph, db, upload = fetch }) {
       const quoted = (draft.body && draft.body.content) || ""
       const at = quoted.search(/<body[^>]*>/i)
       const cut = at < 0 ? 0 : at + quoted.slice(at).indexOf(">") + 1
-      // Exactly the address Dalen saw, whatever Outlook put there.
+      // Exactly the addresses Dalen approved, whatever Outlook put there.
       await post(`/messages/${encodeURIComponent(draft.id)}`, "PATCH",
-        { subject: job.subject, toRecipients, ccRecipients: [], bccRecipients: [], body: { contentType: "HTML", content: quoted.slice(0, cut) + mine + quoted.slice(cut) } })
+        { subject: job.subject, toRecipients, ccRecipients, bccRecipients: [], body: { contentType: "HTML", content: quoted.slice(0, cut) + mine + quoted.slice(cut) } })
     } else {
-      draft = await (await post("/messages", "POST", { subject: job.subject, toRecipients, body: { contentType: "HTML", content: mine } })).json()
+      draft = await (await post("/messages", "POST", { subject: job.subject, toRecipients, ccRecipients, body: { contentType: "HTML", content: mine } })).json()
     }
     for (const [i, p] of sign.pictures.entries()) await attach(draft.id, p, `sig${i}.${tag}`)
     await db("draft_done", { id: job.id, state: "drafted", draft_id: draft.id, web_link: draft.webLink || null, conversation_id: draft.conversationId || null, signature: sign.state })
