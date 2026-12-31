@@ -10,7 +10,7 @@ import { htmlToText } from "@/lib/outlookStore"
 
 const CAL = "https://graph.microsoft.com/v1.0/me/calendar"
 const SITE = "https://www.acg.org"
-const ZONE = "Pacific Standard Time"   // Outlook's name for Los Angeles time, summer and winter
+export const ZONE = "Pacific Standard Time"   // Outlook's name for Los Angeles time, summer and winter
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
 
@@ -145,7 +145,7 @@ async function eventsIn(m, fetch) {
   return [{ page_id: null, url: null, title: named ? named[0].trim() : "ACG 101 event", day: days[0], ...(times(m.body_text || "") || {}), place: "", address: {}, about: (m.body_text || "").split(/\n(?:Upcoming events?|Unsubscribe|Questions\? Contact)/i)[0].slice(0, 8000), speakers: [] }]
 }
 
-const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+export const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 export function toOutlook(ev, registered) {
   const block = (s) => `<p>${esc(s).replace(/\n/g, "<br>")}</p>`
   const parts = []
@@ -166,9 +166,9 @@ export function toOutlook(ev, registered) {
   }
 }
 const seen = (e) => ({ subject: e.subject || "", location: e.location?.displayName || "", body: e.body ? htmlToText(e.body.content).replace(/\s+/g, " ") : "" })
-const FIELDS = "$select=id,iCalUId,subject,location,body,start,end,isAllDay,showAs"
+export const FIELDS = "$select=id,iCalUId,subject,location,body,start,end,isAllDay,showAs"
 
-async function calendar(graph, path, init) {
+export async function calendar(graph, path, init) {
   const res = await graph(CAL + path, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", Prefer: `IdType="ImmutableId", outlook.timezone="${ZONE}"` } })
   if (!res.ok) throw new Error(`Outlook calendar answered ${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`)
   return res.json()

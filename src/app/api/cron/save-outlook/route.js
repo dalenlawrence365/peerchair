@@ -4,6 +4,7 @@ import { saveOutlook } from "@/lib/outlookStore"
 import { serverClient } from "@/lib/supabaseServer"
 import { graphFetch } from "@/lib/microsoft-auth"
 import { runAcg101 } from "@/lib/acg101"
+import { runCalendarDesk } from "@/lib/calendarDesk"
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
 
@@ -35,10 +36,20 @@ export async function GET(request) {
     } })
     problems.push(...acg.results.filter((r) => r.problem).map((r) => `ACG 101: ${r.problem}`))
   } catch (e) { problems.push(`ACG 101: ${e.message}`) }
+  // Events Dalen asked for in words (calendar_desk.entries).
+  let added = []
+  try {
+    added = await runCalendarDesk({ graph: graphFetch, deadline: Date.now() + 15000, db: async (action, p = {}) => {
+      const { data, error } = await serverClient().rpc("calendar_desk", { p_action: action, p })
+      if (error) throw new Error(`${action}: ${error.message}`)
+      return data
+    } })
+    problems.push(...added.filter((r) => r.problem).map((r) => `calendar: ${r.problem}`))
+  } catch (e) { problems.push(`calendar: ${e.message}`) }
   const saved = results.reduce((n, r) => n + (r.emails || 0) + (r.events || 0), 0)
   // One log line an hour is enough when nothing happens; cron-health looks for it.
-  if (problems.length || saved > 0 || acg?.results.length || new Date().getUTCMinutes() < 5) {
-    await logCronRun("save-outlook", results.map((r) => r.busy ? `${r.account}: still running` : `${r.account}: emails=${r.emails || 0} events=${r.events || 0} folders left=${r.foldersLeft ?? "?"}`).join("; ") + (contacts && !contacts.busy ? `; contacts added=${contacts.added} linked=${contacts.linked} filled=${contacts.filled}` : "") + (acg?.results.length ? `; ACG 101: ${acg.results.map((r) => r.state + (r.archived ? "+archived" : "")).join(", ")}` : ""), problems.slice(0, 5))
+  if (problems.length || saved > 0 || acg?.results.length || added.length || new Date().getUTCMinutes() < 5) {
+    await logCronRun("save-outlook", results.map((r) => r.busy ? `${r.account}: still running` : `${r.account}: emails=${r.emails || 0} events=${r.events || 0} folders left=${r.foldersLeft ?? "?"}`).join("; ") + (contacts && !contacts.busy ? `; contacts added=${contacts.added} linked=${contacts.linked} filled=${contacts.filled}` : "") + (acg?.results.length ? `; ACG 101: ${acg.results.map((r) => r.state + (r.archived ? "+archived" : "")).join(", ")}` : "") + (added.length ? `; calendar: ${added.map((r) => r.state).join(", ")}` : ""), problems.slice(0, 5))
   }
-  return Response.json({ results, contacts, acg })
+  return Response.json({ results, contacts, acg, added })
 }
