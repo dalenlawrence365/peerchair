@@ -187,14 +187,14 @@ function Differences({ list, reload }) {
 function Added({ list }) {
   return (
     <section className="mc-card">
-      <h2>Added from their emails</h2>
+      <h2>Added from your emails</h2>
       {list.length ? <table>
         <tbody>{list.map((c) => (
           <tr key={c.id}><td><Name id={c.id}>{c.name}</Name><span className="mc-sub">{[c.title, c.company].filter(Boolean).join(", ")}</span></td>
             <td>{c.emails[0]}<span className="mc-sub">{c.phone}</span></td></tr>
         ))}</tbody>
       </table> : null}
-      <p className="mc-note">People who emailed you and weren’t in your contacts, added in the last 30 days. New ones are added within a few minutes of their email arriving.</p>
+      <p className="mc-note">People who emailed you, or were on an email with you, and weren’t in your contacts. Added in the last 30 days. New ones are added within a few minutes of their email arriving.</p>
     </section>
   )
 }
