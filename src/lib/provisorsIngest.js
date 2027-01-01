@@ -79,10 +79,13 @@ export async function ingestProvisors(sb, { meetingGroup, source, people } = {})
     let personId
     if (existing) {
       const patch = { provisors_member: true, firmographics: fg, updated_at: new Date().toISOString() }
-      if (p.title) patch.title = p.title
-      if (company) patch.company = company
-      if (p.phone) patch.phone = p.phone
-      if (p.location) patch.location = p.location
+      // The list wins, except for a value Dalen has already turned down for this person.
+      const { data: kept, error: keptError } = await sb.rpc("contact_kept_values", { p_person: existing.id })
+      if (keptError) console.error("provisors ingest, kept values:", keptError.message)
+      const refused = (field, value) => (kept || []).some((k) => k.field === field && k.refused.trim().toLowerCase() === String(value).trim().toLowerCase())
+      for (const [field, value] of [["title", p.title], ["company", company], ["phone", p.phone], ["location", p.location]]) {
+        if (value && !refused(field, value)) patch[field] = value
+      }
       if (email && !existing.email) patch.email = email
       if (linkedin_url && !existing.linkedin_url) patch.linkedin_url = linkedin_url
       if (p.headline && (!existing.headline || existing.headline === "")) patch.headline = p.headline
