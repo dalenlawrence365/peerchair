@@ -51,6 +51,13 @@ const NO_SEND_SCOPES = [
   "https://graph.microsoft.com/Calendars.Read",
 ]
 
+// Stalliant is a company Dalen works through, not Dalen's own, so PeerChair asks it for
+// reading only: nothing can be sent, moved, deleted or changed there.
+const READ_ONLY_SCOPES = [
+  "https://graph.microsoft.com/Mail.Read",
+  "https://graph.microsoft.com/Calendars.Read",
+]
+
 // The Microsoft accounts PeerChair knows about. Each has its own row in
 // microsoft_tokens, keyed by id.
 //
@@ -85,9 +92,22 @@ export const MICROSOFT_ACCOUNTS = [
       clientSecret: process.env.AZURE_CFO_CIRCLE_CLIENT_SECRET || process.env.AZURE_CLIENT_SECRET,
     }),
   },
+  {
+    // Nothing is read until Stalliant has approved PeerChair and Dalen has signed in.
+    id: "stalliant",
+    label: "Stalliant",
+    email: "dalen.lawrence@stalliant.com",
+    optional: true,   // not being connected is normal, see allAccountsConnected()
+    scopes: READ_ONLY_SCOPES,
+    credentials: () => ({
+      tenantId: "b194d3d3-5c9d-4931-9104-955fbc834af1",
+      clientId: process.env.AZURE_CLIENT_ID,
+      clientSecret: process.env.AZURE_CLIENT_SECRET,
+    }),
+  },
 ]
 
-// Dalen's own addresses, so mail between the two accounts is never logged as a
+// Dalen's own addresses, so mail between the accounts is never logged as a
 // conversation with someone else.
 export const OWN_EMAILS = new Set(MICROSOFT_ACCOUNTS.map((a) => a.email))
 
@@ -109,6 +129,12 @@ export async function readAccounts() {
   if (error) throw new Error("Microsoft account lookup failed: " + error.message)
   const connected = new Set((data || []).map((r) => r.id))
   return MICROSOFT_ACCOUNTS.filter((a) => a.id === PRIMARY_ACCOUNT || connected.has(a.id))
+}
+
+// False when an account that should be connected isn't, so an absent meeting may only be unread.
+export async function allAccountsConnected() {
+  const connected = new Set((await readAccounts()).map((a) => a.id))
+  return MICROSOFT_ACCOUNTS.every((a) => a.optional || connected.has(a.id))
 }
 
 export async function getAccessToken(opts = {}) {

@@ -1,7 +1,7 @@
 import { cronSecret } from "@/lib/cronAuth"
 export const dynamic = "force-dynamic"
 import { serverClient } from "@/lib/supabaseServer"
-import { graphListAll, dedupeBy, readAccounts, MICROSOFT_ACCOUNTS, OWN_EMAILS } from "@/lib/microsoft-auth"
+import { graphListAll, dedupeBy, allAccountsConnected, OWN_EMAILS } from "@/lib/microsoft-auth"
 import { logCronRun } from "@/lib/cron-audit"
 import { resolvePeopleByEmail } from "@/lib/resolvePeople"
 
@@ -393,7 +393,7 @@ async function doSync(hoursParam) {
   }
 
   let removed = 0
-  if (!list.errors.length && (await readAccounts()).length === MICROSOFT_ACCOUNTS.length) {
+  if (!list.errors.length && await allAccountsConnected()) {
     try { removed = await cancelMissing(sb, new Set(list.items.map(ev => ev.id)), end) }
     catch (e) { errors.push("cancel missing: " + e.message) }
   }

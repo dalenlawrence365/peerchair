@@ -8,7 +8,7 @@
 const ME = "https://graph.microsoft.com/v1.0/me"
 const FOLDER = { archive: "archive", deleted: "deleteditems", inbox: "inbox" }
 const FIELDS = "$select=id,internetMessageId,subject,receivedDateTime,from,parentFolderId,body"
-const LABEL = { dalen: "CFO SoCal", "cfo-circle": "CFO Circle" }
+const LABEL = { dalen: "CFO SoCal", "cfo-circle": "CFO Circle", stalliant: "Stalliant" }
 
 export function plainText(msg) {
   const raw = (msg.body && msg.body.content) || ""
