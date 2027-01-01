@@ -35,6 +35,11 @@ export async function GET(request) {
 
   const sb = adminClient()
 
+  // Keep the "Answer <name> on LinkedIn" notices current: one per CFO still waiting for a
+  // personal answer, gone once Dalen has answered (database function replies_waiting).
+  const { error: replyError } = await sb.rpc("sync_reply_notifications")
+  if (replyError) console.error("reply notices:", replyError.message)
+
   const now = Date.now()
   const checks = {}
 
