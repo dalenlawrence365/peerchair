@@ -25,7 +25,7 @@ const NAV = [
     { label: "Events",          href: "/events",                matches: function(p){ return p.startsWith("/events") } },
     { label: "Subscribers",     href: "/subscribers",           matches: function(p){ return p.startsWith("/subscribers") } },
     { label: "Content",        href: "/content",               matches: function(p){ return p.startsWith("/content") } },
-    { label: "Unmatched",       href: "/unmatched",             matches: function(p){ return p.startsWith("/unmatched") } },
+    { label: "Event sign-ups",  href: "/unmatched",             matches: function(p){ return p.startsWith("/unmatched") } },
     { label: "Sponsors",        href: "/pipeline/sponsor/pool", matches: function(p){ return p.startsWith("/pipeline/sponsor") } },
     { label: "ProVisors",       href: "/provisors",             matches: function(p){ return p.startsWith("/provisors") } },
     { label: "Referral partners", href: "/referral",          matches: function(p){ return p.startsWith("/referral") } },
@@ -36,7 +36,6 @@ const NAV = [
     { label: "Follow-up queue", href: "/inbox/follow-up",  matches: function(p){ return p === "/inbox/follow-up" } },
     { label: "LinkedIn replies", href: "/inbox/linkedin",  matches: function(p){ return p === "/inbox/linkedin" } },
     { label: "LinkedIn Messaging", href: "/linkedin-messaging", matches: function(p){ return p.startsWith("/linkedin-messaging") } },
-    { label: "Unmatched",       href: "/inbox/unmatched",  matches: function(p){ return p === "/inbox/unmatched" } },
     { label: "Review queue",    href: "/queue/review",     matches: function(p){ return p === "/queue/review" } },
   ] },
   { section: "Schedule", items: [

@@ -220,11 +220,11 @@ export async function POST(request) {
     }
 
     if (event === "sent") {
-      await handleSent(sb, lead, tags, seedBatchTag, payload)
+      await handleSent(sb, lead, tags, seedBatchTag)
     } else if (event === "connected") {
-      await handleConnected(sb, lead, tags, seedBatchTag, payload, campaignParam)
+      await handleConnected(sb, lead, tags, seedBatchTag, campaignParam)
     } else if (event === "replied") {
-      await handleReplied(sb, lead, tags, seedBatchTag, payload)
+      await handleReplied(sb, lead, tags, seedBatchTag)
     }
     return json({ ok: true, event, lead: { name: lead.fullName, url: lead.profileUrl }, seed_batch: seedBatchTag })
   } catch(e) {
@@ -238,6 +238,7 @@ export async function POST(request) {
 // URL (www / non-www variants), then by name, and create a people row directly
 // for a genuinely net-new lead. Always returns { id, _peopleOnly:true } or null.
 async function findOrCreatePerson(sb, lead, eventLabel) {
+  // Nobody to file this under. The raw event is already in audit_log.
   if (!lead.profileUrl && !lead.firstName) return null
 
   if (lead.profileUrl) {
@@ -282,8 +283,7 @@ async function findOrCreatePerson(sb, lead, eventLabel) {
   if (lead.avatar) insertRow.avatar_url = lead.avatar
   const { data: created, error } = await sb.from("people").insert(insertRow).select("id, cfo_state").single()
   if (error) {
-    console.error("People insert error:", error.message)
-    return null
+    throw new Error("Could not add person: " + error.message)
   }
   return { id: created.id, pipeline_stage: created.cfo_state || null, roles: insertRow.roles, _alreadyExisted: false, _peopleOnly: true }
 }
@@ -332,22 +332,6 @@ async function triggerPostConnectResearch(sb, personId, displayName) {
   }
 }
 
-
-
-
-
-async function logUnmatched(sb, eventType, lead, messageBody, rawPayload) {
-  await sb.from("webhook_unmatched").insert({
-    event_type: "linkedhelper_" + eventType,
-    lead_name: lead.fullName || `${lead.firstName} ${lead.lastName}`.trim(),
-    lead_linkedin_url: lead.profileUrl || null,
-    lead_company: lead.company || null,
-    lead_position: lead.position || null,
-    message_body: messageBody || null,
-    raw_payload: rawPayload
-  })
-}
-
 // Persist people-only enrichment (About / headline) from the LinkedHelper
 // payload. We key by the person id returned from findOrCreatePerson. About is
 // overwritten when present (LinkedHelper is the
@@ -392,12 +376,9 @@ async function enrichPersonFromLead(sb, personId, lead) {
   } catch(e) { console.error("people enrich (about/headline/email/location/connections/avatar) failed:", e.message) }
 }
 
-async function handleSent(sb, lead, tags, seedBatchTag, raw) {
+async function handleSent(sb, lead, tags, seedBatchTag) {
   const contact = await findOrCreatePerson(sb, lead, "Requested")
-  if (!contact) {
-    await logUnmatched(sb, "sent", lead, null, raw)
-    return
-  }
+  if (!contact) return
   await enrichPersonFromLead(sb, contact.id, lead)
 
   // Log the outbound connection request, keyed by person_id.
@@ -421,12 +402,9 @@ async function handleSent(sb, lead, tags, seedBatchTag, raw) {
 
 }
 
-async function handleConnected(sb, lead, tags, seedBatchTag, raw, campaignParam) {
+async function handleConnected(sb, lead, tags, seedBatchTag, campaignParam) {
   const contact = await findOrCreatePerson(sb, lead, "Connected")
-  if (!contact) {
-    await logUnmatched(sb, "connected", lead, null, raw)
-    return
-  }
+  if (!contact) return
   await enrichPersonFromLead(sb, contact.id, lead)
 
   // Mark connected on the people row and tag the acceptance.
@@ -491,13 +469,10 @@ async function handleConnected(sb, lead, tags, seedBatchTag, raw, campaignParam)
   // unused, in case this gets re-enabled later.
 }
 
-async function handleReplied(sb, lead, tags, seedBatchTag, raw) {
+async function handleReplied(sb, lead, tags, seedBatchTag) {
   const replyText = lead.lastReply || lead.lastMessage || ""
   const contact = await findOrCreatePerson(sb, lead, "Connected")
-  if (!contact) {
-    await logUnmatched(sb, "replied", lead, replyText, raw)
-    return
-  }
+  if (!contact) return
   await enrichPersonFromLead(sb, contact.id, lead)
 
   // Dedupe: don't insert if a matching reply already exists in last 7 days

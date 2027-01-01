@@ -64,14 +64,14 @@ export default function UnmatchedPage() {
 
   return (
     <main style={{ padding: "26px 32px 80px", maxWidth: 1180 }}>
-      <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: -0.4, margin: 0 }}>Unmatched</h1>
+      <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: -0.4, margin: 0 }}>Event sign-ups to check</h1>
       <div style={{ fontSize: 13, color: T.textTertiary, marginTop: 4, marginBottom: 22 }}>
         {data.count} people flagged for individual review. Pick a disposition for each.
       </div>
 
       {data.people.length === 0 ? (
         <div style={{ background: T.cardBg, border: "1px solid " + T.border, borderRadius: 12, padding: 32, textAlign: "center", color: T.textTertiary }}>
-          🎉 Inbox zero. All unmatched people have been resolved.
+          🎉 Inbox zero. Every event sign-up has been checked.
         </div>
       ) : (
         <div style={{ background: T.cardBg, border: "1px solid " + T.border, borderRadius: 12, overflow: "hidden" }}>

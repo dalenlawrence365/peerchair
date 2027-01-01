@@ -10,14 +10,9 @@ import { verifyCalendly } from "@/lib/calendly"
 //     "CFO Circle - Fit Chat"               → CFO at prospect
 //     "CFO Circle - Sponsor Discovery Call" → sponsor_contact at discovery
 //
-//   GENERIC (booking carries no funnel signal — could be anyone):
-//     "CFO Circle - 15 Minute Chat"
-//     "CFO Circle - 30 Minute"
-//     → if matched, log booking as a communication (timeline history).
-//       No stage advance, no action tag.
-//     → if no match, do NOT auto-create. Log to webhook_unmatched.
-//
-//   Anything else (unrecognized name): log to webhook_unmatched.
+//   EVERY OTHER LINK (whatever it is called in Calendly): a plain meeting.
+//     → match, or add the person as a contact with no role. Log the booking on
+//       their timeline. No stage advance, no action tag.
 //
 // Matching: an email address the person is known by, or full name AND company together
 // (find_existing_person). A name or a company alone is never enough.
@@ -43,7 +38,6 @@ const PIPELINE_EVENTS = {
     stageFlag: "sponsor_discovery_at", laterFlags: ["sponsor_proposal_at", "sponsor_active_at"]
   }
 }
-const GENERIC_EVENTS = new Set(["cfo circle - 15 minute chat", "cfo circle - 30 minute"])
 
 const PERSON_COLS = "id, first_name, last_name, full_name, company, email, roles, cfo_state, sponsor_state, " +
   "cfo_prospect_at, cfo_qualified_at, cfo_member_at, sponsor_discovery_at, sponsor_proposal_at, sponsor_active_at"
@@ -97,13 +91,12 @@ export async function POST(request) {
     startTime: payload.scheduled_event?.start_time || "",
     bookedAt: payload.created_at || new Date().toISOString(),
     pipeline: PIPELINE_EVENTS[norm] || null,
-    isGeneric: GENERIC_EVENTS.has(norm),
   }
 
   try {
     const sb = serverClient()
     return json(eventType === "invitee.created"
-      ? await handleBooked(sb, booking, payload, body)
+      ? await handleBooked(sb, booking, payload)
       : await handleCanceled(sb, booking, payload))
   } catch (e) {
     console.error(`Calendly ${eventType} failed:`, e.message)
@@ -128,26 +121,9 @@ async function scheduledTags(sb, personId, b) {
     .eq("person_id", personId).eq("action_type", b.pipeline.actionTag).like("notes", `%@ ${b.startTime}%`))
 }
 
-async function logUnmatched(sb, b, body, event_type, message_body) {
-  const seen = await must(sb.from("webhook_unmatched").select("id")
-    .eq("event_type", event_type).eq("raw_payload->payload->>uri", body.payload.uri).limit(1))
-  if (!seen.length) {
-    await must(sb.from("webhook_unmatched").insert({
-      event_type, lead_name: b.name, lead_company: b.company || null, message_body, raw_payload: body
-    }))
-  }
-}
-
-async function handleBooked(sb, b, payload, body) {
+async function handleBooked(sb, b, payload) {
   const { pipeline, eventName, name, email, company, startTime } = b
   if (await findLogged(sb, b.key)) return { ok: true, skipped: true, reason: "Already logged" }
-
-  // Unknown event name → log a trail, no changes
-  if (!pipeline && !b.isGeneric) {
-    await logUnmatched(sb, b, body, "calendly_booking_unknown_event",
-      `Unrecognized Calendly event "${eventName}" booked by ${name} (${email}) at ${startTime}`)
-    return { ok: true, skipped: true, reason: "Unknown event name", event: eventName }
-  }
 
   const personId = await must(sb.rpc("find_existing_person", { p_email: email, p_full_name: name, p_company: company }))
   let contact = personId ? await must(sb.from("people").select(PERSON_COLS).eq("id", personId).single()) : null
@@ -160,14 +136,7 @@ async function handleBooked(sb, b, payload, body) {
     if (rows.length) sameName = ` Possible duplicate: already have ${rows.map((r) => `${r.full_name} (${r.company || "no company"})`).join(", ")}.`
   }
 
-  // ── GENERIC link, no match: do NOT auto-create ────────────────────────
-  if (!contact && !pipeline) {
-    await logUnmatched(sb, b, body, "calendly_booking_generic_no_match",
-      `Generic-link booking ("${eventName}") by ${name} (${email}). Not auto-created (generic links carry no funnel intent).${sameName}`)
-    return { ok: true, skipped: true, reason: "Generic link, unknown person — not auto-creating", event: eventName }
-  }
-
-  // ── PIPELINE link, no match: auto-create ──────────────────────────────
+  // Nobody matched: add them. Same-name duplicates are raised on /contacts-check.
   const created = !contact
   if (created) {
     const [firstName, ...rest] = name.split(/\s+/)
@@ -175,10 +144,10 @@ async function handleBooked(sb, b, payload, body) {
     contact = await must(sb.from("people").insert({
       first_name: firstName || null, last_name: rest.join(" ") || null,
       full_name: name || null, email, company: company || null,
-      roles: [pipeline.role], source: "calendly-inbound-unmatched",
+      roles: pipeline ? [pipeline.role] : [], source: "calendly",
       created_at: now, updated_at: now
     }).select(PERSON_COLS).single())
-    for (const tag of ["needs_role_review", "not_on_linkedin"]) {
+    for (const tag of pipeline ? ["needs_role_review", "not_on_linkedin"] : []) {
       await must(sb.rpc("set_status_tag", { p_person_id: contact.id, p_tag: tag, p_set_by: "calendly_webhook" }))
     }
   }
@@ -209,9 +178,9 @@ async function handleBooked(sb, b, payload, body) {
     person_id: contact.id,
     direction: "IN", channel: "Calendly",
     body: `${eventName} booked for ${formatStart(startTime)}` +
-      (created ? `. Auto-created from booking (company: ${company || "—"}). Role guessed as ${pipeline.role} — confirm.${sameName}` : ""),
+      (created ? `. Auto-created from booking (company: ${company || "—"}).${pipeline ? ` Role guessed as ${pipeline.role} — confirm.` : ""}${sameName}` : ""),
     occurred_at: b.bookedAt,
-    step_label: pipeline ? pipeline.stepLabel : "Generic Meeting",
+    step_label: pipeline ? pipeline.stepLabel : "Meeting Booked",
     source: "Calendly", sequence_key: b.key
   }))
   return { ok: true, matched: !created, created, event: eventName }

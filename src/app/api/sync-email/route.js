@@ -91,14 +91,14 @@ export async function GET(request) {
 
   // Pattern-level automation catch. These are shapes, not senders, so they
   // can't live in the sender_rules registry — but they are no longer DROPPED.
-  // They get written with status 'filed' and a label, so they stay inspectable
-  // on the Filed tab. Nothing this cron sees disappears without a row.
+  // They get written with status 'filed' and a label. Nothing this cron sees
+  // disappears without a row.
   const SKIP_LOCAL_PARTS = /^(no-?reply|noreply-|donotreply|mailer-daemon|postmaster|bounces?|automated?)(@|-|\.)/i
   const SKIP_SUBJECTS = /^\s*(out of office|automatic reply|auto-reply|auto reply)\b/i
   // NOTE: the old SKIP_EXACT_ADDRESSES set lived here and returned `continue`,
   // which meant those messages were never recorded anywhere at all. They are now
   // rows in public.sender_rules (disposition 'ignore') and are routed by the
-  // apply_sender_rules() BEFORE INSERT trigger — filed, visible, reversible.
+  // apply_sender_rules() BEFORE INSERT trigger — filed, not dropped.
 
   for (const msg of messages) {
     const fromAddr = msg.from?.emailAddress?.address?.toLowerCase()
@@ -106,7 +106,7 @@ export async function GET(request) {
     if (!fromAddr || OWN_EMAILS.has(fromAddr)) continue
 
     // Shape-level automation: label it, but never drop it. preLabel is passed
-    // to the unmatched insert below, which files the row instead of queueing it.
+    // to the unmatched insert below, which files the row instead of leaving it new.
     let preLabel = null
     if (SKIP_LOCAL_PARTS.test(fromAddr)) preLabel = "Automated sender (no-reply)"
     else if (msg.subject && SKIP_SUBJECTS.test(msg.subject)) preLabel = "Out-of-office auto-reply"
@@ -137,10 +137,12 @@ export async function GET(request) {
       synced++
       loggedFor.push(fromAddr)
     } else {
-      // Unmatched path — write to holding table for triage
+      // Sender isn't a contact — keep the email in unmatched_communications, which
+      // Email Desk reads. If the sender becomes a contact, intake.attach moves it
+      // to their timeline.
       // Person match already failed above. The apply_sender_rules() trigger
       // classifies on insert: a matching rule sets status='filed' with the rule
-      // recorded; no match leaves status='new' and it lands in the queue.
+      // recorded; no match leaves status='new' and Email Desk shows it.
       const unmatchedRow = {
         direction: "inbound",
         channel: "email",
