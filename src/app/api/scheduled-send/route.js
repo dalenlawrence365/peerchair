@@ -6,7 +6,7 @@ import { cronSecret as cronSecretValue } from "@/lib/cronAuth"
 import { createClient } from '@supabase/supabase-js'
 import { serverClient } from "@/lib/supabaseServer"
 import { logCronRun } from "@/lib/cron-audit"
-import { paidFetch } from "@/lib/paidCalls"
+import { sendAlert } from "@/lib/notify"
 
 
 export async function GET(request) {
@@ -125,25 +125,4 @@ export async function GET(request) {
     verified: results.verified,
     total
   })
-}
-
-async function sendAlert(subject, body) {
-  try {
-    await paidFetch('alert_email', 'https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + process.env.RESEND_API_KEY
-      },
-      body: JSON.stringify({
-        // Same sandbox-sender bug as src/lib/notify.js — onboarding@resend.dev
-        // only delivers to the verified test inbox and 403s elsewhere. Use the
-        // verified events.la-cfo.com domain so scheduled-send alerts actually land.
-        from: process.env.ALERT_FROM || 'PeerChair <alerts@events.la-cfo.com>',
-        to: [process.env.ALERT_EMAIL || 'dalenlawrence365@gmail.com'],
-        subject: 'PeerChair: ' + subject,
-        text: body
-      })
-    })
-  } catch(e) { console.warn('Alert email failed:', e.message) }
 }

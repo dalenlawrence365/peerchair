@@ -12,8 +12,8 @@ import { sendAlert } from "@/lib/notify"
    Each tick (armed):
      1. outside the LA send window            -> idle
      2. status gate (cold-test-status)        -> HOLD: disarm + alert / WAIT: idle / GO: continue
-     3. send the next batch (size by batch #) -> alert Dalen with the numbers
-     4. nothing left to send                  -> disarm + alert "finished"
+     3. send the next batch (size by batch #) -> no alert unless it fails
+     4. nothing left to send                  -> disarm
    test_to: if set, sends ONE sample to that address, clears test_to, and stops.
    Disarm at any time by setting armed=false. */
 
@@ -50,7 +50,8 @@ export async function GET(req) {
     await save(sb, cfg) // clear first so a failure can't loop
     const r = await fetch(origin + "/api/events/send-cold-invite", { method: "POST", headers: H, body: JSON.stringify({ slug, test_to: to, first_name: "Dalen", company: "Example Co" }) })
     const j = await r.json().catch(() => ({}))
-    await sendAlert("Cold test: test email " + (j.ok ? "sent" : "FAILED"), "Test send to " + to + ": " + JSON.stringify(j).slice(0, 300))
+    // Dalen only hears about it when something broke (2026-12-31).
+    if (!j.ok) await sendAlert("Cold test: test email FAILED", "Test send to " + to + ": " + JSON.stringify(j).slice(0, 300))
     return Response.json({ ok: true, test: j })
   }
 
@@ -87,10 +88,5 @@ export async function GET(req) {
 
   const done = !j.sent || j.remaining_after === 0
   if (done) { cfg.armed = false; await save(sb, cfg) }
-  await sendAlert(
-    done ? "Cold test: FINISHED" : "Cold test: batch " + (n + 1) + " sent",
-    "Sent " + (j.sent || 0) + " this batch (" + (j.sent_today || 0) + " today, cap " + (j.daily_cap || "?") + "). Remaining: " + (j.remaining_after == null ? "?" : j.remaining_after) +
-    ". Gate before this batch: " + st.reason + "." + (done ? " Drip disarmed." : " Next batch after the gate clears.")
-  )
   return Response.json({ ok: true, sent: j.sent, remaining_after: j.remaining_after, done })
 }

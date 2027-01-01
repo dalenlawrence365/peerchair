@@ -83,10 +83,29 @@ export async function GET(request) {
     }
   }
 
-  const stale = Object.entries(checks).filter(([_, c]) => c.status !== "ok")
+  // A brand-new job that hasn't finished its first run, or one failed read of audit_log,
+  // isn't an outage yet (2026-12-30: save-outlook was reported minutes before its first run
+  // ended). Those only count once the previous hourly check saw the same thing.
+  const { data: prevRun } = await sb.from("audit_log").select("summary")
+    .eq("audit_type", "cron_run:cron-health").order("run_at", { ascending: false }).limit(1)
+  const prevSummary = (prevRun && prevRun[0] && prevRun[0].summary) || ""
+  const notOk = Object.entries(checks).filter(([_, c]) => c.status !== "ok")
+  const stale = notOk.filter(([n, c]) => c.status === "stale" || prevSummary.includes(`${n}(`))
+  const unconfirmed = notOk.filter((x) => !stale.includes(x))
+
+  // Jobs that are running again: take their notice off the page.
+  const { data: open } = await sb.from("notifications").select("id, dedup_key").eq("kind", "cron_stale").eq("is_read", false)
+  for (const n of open || []) {
+    const names = String(n.dedup_key || "").split(":")[1]?.split(",") || []
+    if (names.every((name) => !checks[name] || checks[name].status === "ok")) {
+      await sb.from("notifications").update({ is_read: true }).eq("id", n.id)
+    }
+  }
 
   if (stale.length === 0) {
-    await logCronRun("cron-health", `All ${Object.keys(EXPECTED).length} crons fresh`)
+    await logCronRun("cron-health", unconfirmed.length
+      ? `Checking again next hour: ${unconfirmed.map(([n]) => `${n}(?)`).join(", ")}`
+      : `All ${Object.keys(EXPECTED).length} crons fresh`)
     return Response.json({ status: "ok", checks })
   }
 
@@ -128,7 +147,10 @@ export async function GET(request) {
         <p style="font-size:12px;color:#888;margin-top:16px">First alert for this outage. No further emails for these crons within 6 hours.</p>
       </div>`
 
-    await sendAlert(subject, body, html)
+    await sendAlert(subject, body, html, {
+      kind: "cron_stale", href: "/health",
+      dedup_key: `cron-stale:${stale.map(([n]) => n).join(",")}:${new Date(now).toISOString()}`,
+    })
   }
 
   await logCronRun(
